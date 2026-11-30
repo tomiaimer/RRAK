@@ -20,7 +20,7 @@
     <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-xl font-bold tracking-tight">💸 Penagihan Kurset RRAK & WA Reminder</h1>
-        <p class="text-xs text-rose-100">Upload Excel Kurset • Rekap per AS & AM • Tagihan WA Teks & Foto PNG</p>
+        <p class="text-xs text-rose-100">Upload Excel Kurset • Sync Kontak Google Sheets • Tagihan WA Teks & Foto PNG</p>
       </div>
       <div class="flex items-center gap-2">
         <a href="index.html"
@@ -88,7 +88,7 @@
           📢 Rekap Grup WA
         </button>
         <button onclick="switchTab('tabKontak')" id="btn-tabKontak" class="px-5 py-3 whitespace-nowrap text-slate-600 hover:text-rose-700">
-          📱 Kontak Inisial
+          📱 Kontak Inisial & Sheets
         </button>
       </div>
 
@@ -134,12 +134,22 @@
           class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-lg p-3 text-slate-800"></textarea>
       </div>
 
-      <!-- TAB 4: KONTAK INISIAL -->
-      <div id="tabKontak" class="p-5 hidden space-y-4">
+      <!-- TAB 4: KONTAK INISIAL & GOOGLE SHEETS -->
+      <div id="tabKontak" class="p-5 hidden space-y-5">
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-bold text-sm text-slate-800">🔗 Sinkronisasi Google Sheets (Kolom E: Inisial)</h3>
+            <p id="gasStatus" class="text-xs text-slate-500 mt-0.5">Menghubungkan ke Google Sheets...</p>
+          </div>
+          <button onclick="loadContactsFromSheets()" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
+            🔄 Refresh Kontak dari Sheets
+          </button>
+        </div>
+
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="font-bold text-sm text-slate-800">📱 Database Nomor WA per Inisial (AS & AM)</h3>
-            <p class="text-xs text-slate-500">Tersimpan otomatis di browser. Isi nomor WA untuk tiap inisial 3 huruf (misal: SFI, EKI, AKI).</p>
+            <p class="text-xs text-slate-500">Nomor yang disimpan di sini langsung tersimpan ke Google Sheets (sinkron Laptop & HP).</p>
           </div>
           <input type="text" id="searchKontak" oninput="renderContactsTable()" placeholder="Cari inisial / nama..."
             class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-52" />
@@ -166,11 +176,17 @@
   <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg hidden z-50"></div>
 
 <script>
+  const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxNaT647gB6HQjQQdYHx4fTbplbeL37H6TQ74_7a_8SqS1P_xsxLGUJ4U416dp0tfWHRQ/exec';
+
   let rawRows = [];
   let filteredRows = [];
   let docTitle = 'KURSET RRAK';
   let contactsInisial = {}; // { "SFI": { nama: "", jabatan: "AS", wa: "628..." } }
   let sentTracker = {};
+
+  function getGasUrl() {
+    return (localStorage.getItem('rrak_gas_url') || DEFAULT_GAS_URL).trim();
+  }
 
   window.addEventListener('DOMContentLoaded', () => {
     const saved = localStorage.getItem('kurset_contacts_inisial');
@@ -178,6 +194,7 @@
       try { contactsInisial = JSON.parse(saved); } catch (e) {}
     }
     renderContactsTable();
+    loadContactsFromSheets();
   });
 
   function showToast(msg) {
@@ -208,6 +225,74 @@
     return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID');
   }
 
+  // Sync Kontak Inisial dari Google Sheets
+  async function loadContactsFromSheets() {
+    const url = getGasUrl();
+    const statusEl = document.getElementById('gasStatus');
+    if (!url) {
+      statusEl.textContent = 'URL Apps Script belum diatur.';
+      return;
+    }
+    statusEl.textContent = '⏳ Menarik kontak inisial dari Google Sheets...';
+    try {
+      const res = await fetch(url);
+      const json = await res.json();
+      if (json.status === 'ok' && Array.isArray(json.data)) {
+        let count = 0;
+        json.data.forEach(c => {
+          const ini = String(c.inisial || '').trim().toUpperCase();
+          if (ini) {
+            contactsInisial[ini] = {
+              nama: c.nama || contactsInisial[ini]?.nama || '',
+              jabatan: c.jabatan || contactsInisial[ini]?.jabatan || 'AS',
+              wa: c.wa || contactsInisial[ini]?.wa || ''
+            };
+            count++;
+          }
+        });
+        localStorage.setItem('kurset_contacts_inisial', JSON.stringify(contactsInisial));
+        statusEl.textContent = `✅ Berhasil sync ${count} kontak inisial dari Google Sheets.`;
+        renderContactsTable();
+        if (filteredRows.length) { renderAS(); renderAM(); }
+      } else {
+        statusEl.textContent = '❌ Format respon Google Sheets tidak sesuai.';
+      }
+    } catch (err) {
+      statusEl.textContent = '❌ Gagal terhubung ke Google Sheets. Cek koneksi internet atau deployment Apps Script.';
+    }
+  }
+
+  // Simpan Kontak Inisial ke Local + Google Sheets
+  async function saveContact(inisial) {
+    const wa = formatWA(document.getElementById('wa_' + inisial).value);
+    const nama = document.getElementById('nama_' + inisial).value.trim().toUpperCase();
+    const jab = document.getElementById('jab_' + inisial).value;
+
+    contactsInisial[inisial] = { nama, jabatan: jab, wa };
+    localStorage.setItem('kurset_contacts_inisial', JSON.stringify(contactsInisial));
+    if (filteredRows.length) { renderAS(); renderAM(); }
+
+    const url = getGasUrl();
+    if (!url) {
+      showToast(`✅ Kontak ${inisial} tersimpan di browser.`);
+      return;
+    }
+
+    showToast(`⏳ Menyimpan ${inisial} ke Google Sheets...`);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'upsert_inisial', inisial, nama, jabatan: jab, wa })
+      });
+      const json = await res.json();
+      if (json.status === 'ok') showToast(`✅ Kontak ${inisial} tersimpan di Google Sheets!`);
+      else showToast('⚠️ Gagal simpan ke Sheets: ' + json.message);
+    } catch (e) {
+      showToast('⚠️ Tersimpan di browser, tapi gagal kirim ke Sheets.');
+    }
+  }
+
   // Upload Excel Kurset
   document.getElementById('excelInput').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -218,7 +303,6 @@
     const ws = wb.Sheets[wb.SheetNames[0]];
     const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
 
-    // Cari baris header (yang mengandung AM, AS, KODE)
     let headerIdx = -1;
     for (let i = 0; i < Math.min(10, aoa.length); i++) {
       const rowStr = aoa[i].map(c => String(c).trim().toUpperCase());
@@ -270,7 +354,6 @@
     rawRows = parsed;
     localStorage.setItem('kurset_contacts_inisial', JSON.stringify(contactsInisial));
 
-    // Populate filter dropdown
     const sel = document.getElementById('filterPmbyrn');
     sel.innerHTML = '<option value="ALL">Status PMBYRN: Semua (' + rawRows.length + ')</option>';
     Array.from(statusSet).sort().forEach(st => {
@@ -460,7 +543,7 @@
   function sendWA(role, inisial) {
     const wa = formatWA(contactsInisial[inisial]?.wa);
     if (!wa) {
-      alert(`Nomor WA untuk inisial ${inisial} belum diisi! Silakan isi di tab "Kontak Inisial".`);
+      alert(`Nomor WA untuk inisial ${inisial} belum diisi! Silakan isi di tab "Kontak Inisial & Sheets".`);
       switchTab('tabKontak');
       document.getElementById('searchKontak').value = inisial;
       renderContactsTable();
@@ -662,16 +745,6 @@
     showToast('✅ Excel Resume Kurset berhasil didownload!');
   }
 
-  function saveContact(inisial) {
-    const wa = formatWA(document.getElementById('wa_' + inisial).value);
-    const nama = document.getElementById('nama_' + inisial).value.trim().toUpperCase();
-    const jab = document.getElementById('jab_' + inisial).value;
-    contactsInisial[inisial] = { nama, jabatan: jab, wa };
-    localStorage.setItem('kurset_contacts_inisial', JSON.stringify(contactsInisial));
-    showToast(`✅ Kontak inisial ${inisial} tersimpan!`);
-    if (filteredRows.length) { renderAS(); renderAM(); }
-  }
-
   function renderContactsTable() {
     const q = (document.getElementById('searchKontak')?.value || '').toUpperCase();
     const keys = Object.keys(contactsInisial)
@@ -680,7 +753,7 @@
 
     const tbody = document.getElementById('contactsTableBody');
     if (!keys.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Upload file Excel Kurset untuk memunculkan daftar inisial AS/AM.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Upload file Excel Kurset atau Refresh dari Google Sheets untuk memunculkan daftar inisial.</td></tr>';
       return;
     }
     tbody.innerHTML = keys.map(k => {
