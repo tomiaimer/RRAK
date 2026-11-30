@@ -3,278 +3,606 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rekap RRAK Approval & WA Reminder (NIK Key)</title>
+  <title>RRAK Command Center — Lebak • Tangerang • Parung</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
-    .tab-active { border-bottom: 3px solid #2563eb; color: #1d4ed8; font-weight: 700; }
+    .subtab-active { border-bottom: 3px solid currentColor; font-weight: 700; }
     #capture-zone { position: fixed; left: -9999px; top: 0; z-index: -1; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
 
-  <!-- Header -->
-  <header class="bg-blue-700 text-white shadow">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold tracking-tight">📊 Rekap RRAK Approval & WA Reminder</h1>
-        <p class="text-xs text-blue-100">Multi-CSV (|) Merger • Kuncian Kontak NIK • Excel 3 Sheet (Resume + Detail) & Foto PNG</p>
+  <!-- TOP COMMAND HEADER -->
+  <header class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white shadow-lg sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/40 flex items-center justify-center text-lg shadow-inner">
+          ⚡
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight leading-tight">RRAK Command Center</h1>
+          <p class="text-[11px] text-indigo-200/80">Approval • Absensi Fisik PTJ • Penagihan Kurset</p>
+        </div>
       </div>
+
+      <!-- BRANCH SWITCHER -->
+      <div class="flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-xl border border-slate-700">
+        <button onclick="setBranch('LBK')" id="btnBranch-LBK"
+          class="px-3 py-1.5 rounded-lg text-xs font-bold transition">
+          🔵 Lebak
+        </button>
+        <button onclick="setBranch('TGR')" id="btnBranch-TGR"
+          class="px-3 py-1.5 rounded-lg text-xs font-bold transition">
+          🟢 Tangerang
+        </button>
+        <button onclick="setBranch('PRG')" id="btnBranch-PRG"
+          class="px-3 py-1.5 rounded-lg text-xs font-bold transition">
+          🟠 Parung
+        </button>
+      </div>
+
+      <!-- CLOUD STATUS -->
       <div class="flex items-center gap-2">
-        <a href="kurset.html" class="bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-4 py-2 rounded-lg border border-blue-500 transition">
-  💸 Penagihan Kurset →
-</a>
-        <button onclick="exportExcel()" id="btnExport" disabled
-          class="bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-400 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow transition">
-          📥 Download Excel (.xlsx)
+        <button onclick="syncContactsFromSheets(true)" id="globalSyncPill"
+          class="text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition"
+          title="Klik untuk refresh kontak dari Google Sheets">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="syncText">Sync Sheets...</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- MAIN MODULE NAVIGATION (FLOW BERKESINAMBUNGAN) -->
+    <div class="bg-slate-900/60 border-t border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 flex overflow-x-auto no-scrollbar gap-1 py-1.5 text-xs sm:text-sm">
+        <button onclick="switchModule('modApproval')" id="nav-modApproval"
+          class="px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5">
+          <span>1️⃣</span> Approval RRAK
+        </button>
+        <button onclick="switchModule('modAbsensi')" id="nav-modAbsensi"
+          class="px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5">
+          <span>2️⃣</span> Absensi Fisik PTJ
+        </button>
+        <button onclick="switchModule('modKurset')" id="nav-modKurset"
+          class="px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5">
+          <span>3️⃣</span> Penagihan Kurset
+        </button>
+        <button onclick="switchModule('modSettings')" id="nav-modSettings"
+          class="px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5 ml-auto">
+          <span>⚙️</span> Kontak &amp; Pengaturan
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-
-    <!-- Upload Area -->
-    <section class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="flex-1">
-          <label class="block text-sm font-semibold text-slate-700 mb-2">
-            1. Upload File CSV Tarikan RRAK (bisa pilih banyak file sekaligus)
-          </label>
-          <input type="file" id="csvInput" accept=".csv,.txt" multiple
-            class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border border-dashed border-slate-300 rounded-lg p-2" />
-          <p id="fileStatus" class="text-xs text-slate-500 mt-1.5">Belum ada file dipilih. Pemisah otomatis: karakter pipa (<code>|</code>).</p>
-        </div>
-        <div class="flex gap-2">
-          <button onclick="resetData()" class="text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-600">
-            Reset Data
-          </button>
-        </div>
+  <!-- ACTIVE BRANCH CONTEXT BAR -->
+  <div id="branchBanner" class="bg-blue-600 text-white text-xs py-1.5 px-4 transition-colors">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="font-semibold">
+        🏢 Cabang Aktif: <span id="activeBranchLabel" class="underline decoration-white/60">CAB LEBAK (LBK)</span>
       </div>
-
-      <!-- Summary Cards -->
-      <div id="summaryCards" class="hidden grid grid-cols-2 md:grid-cols-4 gap-3 mt-5 pt-4 border-t border-slate-100">
-        <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
-          <div class="text-xs text-slate-500">Total Toko (Semua CSV)</div>
-          <div id="statTotal" class="text-2xl font-bold text-slate-800">0</div>
-        </div>
-        <div class="bg-red-50 p-3 rounded-lg border border-red-200">
-          <div class="text-xs text-red-600">Belum Approve AS</div>
-          <div id="statBlmAS" class="text-2xl font-bold text-red-700">0</div>
-        </div>
-        <div class="bg-amber-50 p-3 rounded-lg border border-amber-200">
-          <div class="text-xs text-amber-700">Belum Approve AM / DBM</div>
-          <div id="statBlmAM" class="text-2xl font-bold text-amber-800">0</div>
-        </div>
-        <div class="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
-          <div class="text-xs text-emerald-700">Sudah Approve Semua (OK)</div>
-          <div id="statOK" class="text-2xl font-bold text-emerald-800">0</div>
-        </div>
+      <div class="text-white/90 text-[11px]">
+        Alur: Upload CSV Approval → Kunci Master Absensi PTJ → Cek Fisik (P1 Tgl 15 / P2 Tgl 5) → Tagih Kurset
       </div>
-    </section>
+    </div>
+  </div>
 
-    <!-- Navigation Tabs -->
-    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-      <div class="flex overflow-x-auto border-b border-slate-200 text-sm">
-        <button onclick="switchTab('tabAS')" id="btn-tabAS" class="px-5 py-3 whitespace-nowrap tab-active">
-          👤 Japri AS (<span id="badgeAS">0</span>)
-        </button>
-        <button onclick="switchTab('tabAM')" id="btn-tabAM" class="px-5 py-3 whitespace-nowrap text-slate-600 hover:text-blue-700">
-          👔 Japri AM (<span id="badgeAM">0</span>)
-        </button>
-        <button onclick="switchTab('tabGrup')" id="btn-tabGrup" class="px-5 py-3 whitespace-nowrap text-slate-600 hover:text-blue-700">
-          📢 Rekap Grup WA
-        </button>
-        <button onclick="switchTab('tabTabel')" id="btn-tabTabel" class="px-5 py-3 whitespace-nowrap text-slate-600 hover:text-blue-700">
-          📋 Preview Tabel
-        </button>
-        <button onclick="switchTab('tabSetting')" id="btn-tabSetting" class="px-5 py-3 whitespace-nowrap text-slate-600 hover:text-blue-700">
-          ⚙️ Kontak (NIK) & Sheets
-        </button>
-      </div>
+  <!-- MAIN CONTENT -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
 
-      <!-- TAB 1: JAPRI AS -->
-      <div id="tabAS" class="p-5">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <p class="text-sm text-slate-600">Daftar <b>AS</b> yang masih memiliki toko <b>BLM APPROVE AS (NOK)</b>.</p>
-          <input type="text" id="searchAS" oninput="renderAS()" placeholder="Cari NIK atau nama AS..."
-            class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 w-full sm:w-64" />
-        </div>
-        <div id="listAS" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file CSV terlebih dahulu.</div>
-        </div>
-      </div>
-
-      <!-- TAB 2: JAPRI AM -->
-      <div id="tabAM" class="p-5 hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-          <p class="text-sm text-slate-600">Daftar <b>AM</b> yang masih memiliki toko <b>BLM APPROVE AM (NOK)</b>.</p>
-          <label class="text-xs flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-lg cursor-pointer">
-            <input type="checkbox" id="onlyAsOkForAM" onchange="renderAM()" />
-            Hanya tampilkan toko yg sudah Approve AS (Siap Approve AM)
-          </label>
-        </div>
-        <div id="listAM" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file CSV terlebih dahulu.</div>
-        </div>
-      </div>
-
-      <!-- TAB 3: REKAP GRUP -->
-      <div id="tabGrup" class="p-5 hidden space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-sm text-slate-600">Format rekap ringkas per AM & AS untuk di-share ke <b>Grup WA</b>.</p>
+    <!-- ========================================================= -->
+    <!-- MODULE 1: APPROVAL RRAK                                   -->
+    <!-- ========================================================= -->
+    <section id="modApproval" class="space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-800">📊 1. Monitoring &amp; Reminder Approval RRAK</h2>
+            <p class="text-xs text-slate-500">Upload 1 atau banyak file CSV RRAK (pemisah <code>|</code>) sekaligus untuk rekap &amp; reminder WA.</p>
+          </div>
           <div class="flex flex-wrap gap-2">
-            <button onclick="copyGrupText()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
-              📋 Copy Teks Grup
+            <button onclick="resetApproval()" class="text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-600 font-semibold">
+              Reset
             </button>
-            <button onclick="generateGrupImage('copy')" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
-              📸 Copy Foto Rekap
-            </button>
-            <button onclick="generateGrupImage('download')" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-lg">
-              ⬇️ Download PNG
+            <button onclick="exportApprovalExcel()" id="btnAppExport" disabled
+              class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm transition">
+              📥 Download Excel (3 Sheet)
             </button>
           </div>
         </div>
-        <textarea id="grupTextPreview" rows="16" readonly
-          class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-lg p-3 text-slate-800"></textarea>
+
+        <input type="file" id="appCsvInput" accept=".csv,.txt" multiple
+          class="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border border-dashed border-slate-300 rounded-xl p-2" />
+        <p id="appFileStatus" class="text-xs text-slate-500">Belum ada file CSV dipilih.</p>
+
+        <!-- Bridge ke Module 2 (Absensi PTJ) -->
+        <div id="appBridgeBox" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="text-xs text-indigo-900">
+            <b>🔗 Berkesinambungan ke Absensi PTJ:</b> Kirim <b id="bridgeStoreCount">0</b> toko ini langsung sebagai Master Absensi PTJ bulan
+            <input type="month" id="bridgeBulanInput" class="border border-indigo-300 rounded px-2 py-0.5 text-xs font-bold bg-white mx-1" />
+            cabang <b id="bridgeBranchCode">LBK</b> tanpa upload ulang.
+          </div>
+          <button onclick="lockFromApprovalToAbsensi()" id="btnBridgeLock"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg whitespace-nowrap shadow-sm">
+            🔒 Kunci ke Master Absensi PTJ
+          </button>
+        </div>
+
+        <!-- KPI Cards -->
+        <div id="appStats" class="hidden grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Toko (CSV)</div>
+            <div id="appStatTotal" class="text-2xl font-extrabold text-slate-800">0</div>
+          </div>
+          <div class="bg-red-50 p-3 rounded-xl border border-red-200">
+            <div class="text-[11px] text-red-600 font-semibold">Belum Approve AS</div>
+            <div id="appStatAS" class="text-2xl font-extrabold text-red-700">0</div>
+          </div>
+          <div class="bg-amber-50 p-3 rounded-xl border border-amber-200">
+            <div class="text-[11px] text-amber-700 font-semibold">Belum Approve AM / DBM</div>
+            <div id="appStatAM" class="text-2xl font-extrabold text-amber-800">0</div>
+          </div>
+          <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+            <div class="text-[11px] text-emerald-700 font-semibold">Sudah OK Semua</div>
+            <div id="appStatOK" class="text-2xl font-extrabold text-emerald-800">0</div>
+          </div>
+        </div>
       </div>
 
-      <!-- TAB 4: PREVIEW TABEL -->
-      <div id="tabTabel" class="p-5 hidden space-y-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <button onclick="renderTable('RESUME')" id="btnTblResume" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-600 text-white">
-            Sheet 1: RESUME PER AM AS
+      <!-- Approval Sub-Tabs -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="flex overflow-x-auto border-b border-slate-200 text-xs sm:text-sm px-2">
+          <button onclick="switchSubTab('app', 'appTabAS')" id="sub-appTabAS" class="px-4 py-3 whitespace-nowrap text-blue-700 subtab-active">
+            👤 Japri AS (<span id="appBadgeAS">0</span>)
           </button>
-          <button onclick="renderTable('AM_DBM')" id="btnTblAM" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700">
-            Sheet 2: BLM APPROVE AM DAN DBM
+          <button onclick="switchSubTab('app', 'appTabAM')" id="sub-appTabAM" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-blue-700">
+            👔 Japri AM (<span id="appBadgeAM">0</span>)
           </button>
-          <button onclick="renderTable('AS')" id="btnTblAS" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700">
-            Sheet 3: BLM APPROVE AS
+          <button onclick="switchSubTab('app', 'appTabGrup')" id="sub-appTabGrup" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-blue-700">
+            📢 Rekap Grup WA
+          </button>
+          <button onclick="switchSubTab('app', 'appTabTabel')" id="sub-appTabTabel" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-blue-700">
+            📋 Preview Tabel
           </button>
         </div>
-        <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-[500px]">
-          <table class="w-full text-xs text-left border-collapse">
-            <thead id="tableHead" class="bg-slate-100 text-slate-700 sticky top-0"></thead>
-            <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
-          </table>
-        </div>
-      </div>
 
-      <!-- TAB 5: SETTING & KONTAK GOOGLE SHEETS -->
-      <div id="tabSetting" class="p-5 hidden space-y-6">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-            <h3 class="font-bold text-sm text-slate-800">🔗 Koneksi Google Sheets (Apps Script)</h3>
-            <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/..../exec"
-              class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
-            <div class="flex gap-2">
-              <button onclick="saveGasUrl()" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
-                Simpan URL & Sync Kontak
-              </button>
-              <button onclick="loadContactsFromSheets()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-semibold px-3 py-2 rounded-lg">
-                🔄 Refresh Kontak
-              </button>
+        <!-- Sub 1: Japri AS -->
+        <div id="appTabAS" class="p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" id="appSearchAS" oninput="renderAppAS()" placeholder="Cari NIK / Nama AS..."
+                class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-52" />
+              <select id="appSortAS" onchange="renderAppAS()" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+                <option value="COUNT">Urut: Toko Terbanyak</option>
+                <option value="AZ">Urut: Nama A–Z</option>
+              </select>
             </div>
-            <p id="gasStatus" class="text-xs text-slate-500"></p>
+            <label class="text-xs flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-lg cursor-pointer">
+              <input type="checkbox" id="appHideSentAS" onchange="renderAppAS()" />
+              Sembunyikan yg sudah dikirim hari ini
+            </label>
           </div>
-
-          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-            <h3 class="font-bold text-sm text-slate-800">🏢 Mapping Kode Cabang & Judul Rekap</h3>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="text-[11px] text-slate-500">Kode CSV → Singkatan (pisahkan koma)</label>
-                <input type="text" id="branchMapInput" value="G157:LBK"
-                  class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
-              </div>
-              <div>
-                <label class="text-[11px] text-slate-500">Nama Cabang (Header Excel/WA)</label>
-                <input type="text" id="branchTitleInput" value="CAB LEBAK"
-                  class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white" />
-              </div>
-            </div>
-            <button onclick="saveBranchConfig()" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">
-              Simpan Pengaturan Cabang
-            </button>
+          <div id="appListAS" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file CSV RRAK di atas.</div>
           </div>
         </div>
 
-        <!-- Daftar Kontak -->
-        <div>
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 class="font-bold text-sm text-slate-800">📱 Database Nomor WA (Kuncian NIK)</h3>
-              <span class="text-xs text-slate-500">Nomor WA dikunci berdasarkan NIK agar tidak bentrok jika ada nama sama.</span>
-            </div>
-            <input type="text" id="searchContact" oninput="renderContactsTable()" placeholder="Cari NIK / Nama..."
-              class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-52" />
+        <!-- Sub 2: Japri AM -->
+        <div id="appTabAM" class="p-5 hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="text-xs flex items-center gap-1.5 bg-blue-50 text-blue-900 px-3 py-1.5 rounded-lg cursor-pointer border border-blue-200">
+              <input type="checkbox" id="appOnlyAsOk" onchange="renderAppAM()" />
+              Hanya toko yg sudah Approve AS (Siap Approve AM)
+            </label>
+            <label class="text-xs flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-lg cursor-pointer">
+              <input type="checkbox" id="appHideSentAM" onchange="renderAppAM()" />
+              Sembunyikan yg sudah dikirim hari ini
+            </label>
           </div>
-          <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-[420px]">
-            <table class="w-full text-xs text-left">
-              <thead class="bg-slate-100 sticky top-0">
-                <tr>
-                  <th class="p-2.5 border-b">NIK (Kunci)</th>
-                  <th class="p-2.5 border-b">Nama PIC</th>
-                  <th class="p-2.5 border-b">Jabatan</th>
-                  <th class="p-2.5 border-b">Nomor WA</th>
-                  <th class="p-2.5 border-b text-center">Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="contactsTableBody" class="divide-y divide-slate-100"></tbody>
+          <div id="appListAM" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file CSV RRAK di atas.</div>
+          </div>
+        </div>
+
+        <!-- Sub 3: Rekap Grup -->
+        <div id="appTabGrup" class="p-5 hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-slate-600">Ringkasan Approval per AM &amp; AS siap share ke Grup WA.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyTextEl('appGrupPreview', 'Teks Rekap Grup')" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📋 Copy Teks</button>
+              <button onclick="genAppGrupImg('copy')" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📸 Copy Foto</button>
+              <button onclick="genAppGrupImg('download')" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg">⬇️ PNG</button>
+            </div>
+          </div>
+          <textarea id="appGrupPreview" rows="15" readonly class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl p-3"></textarea>
+        </div>
+
+        <!-- Sub 4: Preview Tabel -->
+        <div id="appTabTabel" class="p-5 hidden space-y-3">
+          <div class="flex flex-wrap gap-2">
+            <button onclick="renderAppTable('RESUME')" id="btnAppTblRes" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 text-white">Sheet 1: RESUME AM AS</button>
+            <button onclick="renderAppTable('AM_DBM')" id="btnAppTblAM" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700">Sheet 2: BLM APPROVE AM &amp; DBM</button>
+            <button onclick="renderAppTable('AS')" id="btnAppTblAS" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700">Sheet 3: BLM APPROVE AS</button>
+          </div>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[460px]">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead id="appTableHead" class="bg-slate-100 sticky top-0"></thead>
+              <tbody id="appTableBody" class="divide-y divide-slate-100"></tbody>
             </table>
           </div>
         </div>
       </div>
-    </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODULE 2: ABSENSI FISIK PTJ (CLOUD GOOGLE SHEETS)         -->
+    <!-- ========================================================= -->
+    <section id="modAbsensi" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-800">📋 2. Absensi Fisik Pengumpulan PTJ RRAK</h2>
+            <p class="text-xs text-slate-500">Master toko dikunci 1x per bulan per cabang di Google Sheets. Tinggal klik terima saat AS menyetor fisik.</p>
+          </div>
+          <button onclick="exportAbsensiExcel()" id="btnAbsExport" disabled
+            class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm">
+            📥 Download Report Excel (2 Sheet)
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Bulan Realisasi</label>
+            <div class="flex gap-1.5">
+              <input type="month" id="absBulanInput" onchange="loadAbsensiFromSheets()"
+                class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold" />
+              <button onclick="loadAbsensiFromSheets()" class="bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3 rounded-lg text-xs" title="Refresh dari Sheets">🔄</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Periode Pengumpulan</label>
+            <select id="absPeriodeInput" onchange="refreshAbsensiUI()"
+              class="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="P1">Periode 1 (Realisasi 1–10 → Maks Tgl 15)</option>
+              <option value="P2">Periode 2 (Realisasi 11–Akhir → Maks Tgl 5 Bln Depan)</option>
+            </select>
+          </div>
+          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 flex flex-col justify-center">
+            <div class="text-[11px] text-indigo-600 font-semibold">Batas Maksimal Kumpul ke Finance:</div>
+            <div id="absDeadlineDisplay" class="text-base font-extrabold text-indigo-900">-</div>
+          </div>
+        </div>
+
+        <!-- Status Lock Master -->
+        <div id="absLockedBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs text-emerald-900">
+            <span class="text-base">🔒</span>
+            <div>
+              <b>Master Toko <span id="absLockedInfo"></span> Sudah Terkunci</b> (patokan dari upload pertama).
+              <span class="block text-[11px] text-emerald-700">Tidak perlu upload ulang — klik "Terima" langsung tersimpan ke Google Sheets.</span>
+            </div>
+          </div>
+          <span id="absSyncBadge" class="text-[11px] font-bold bg-white border border-emerald-200 text-emerald-700 px-2.5 py-1 rounded-full">☁️ Sinkron</span>
+        </div>
+
+        <!-- Upload Master Pertama (hanya muncul jika bulan+cabang belum dikunci) -->
+        <div id="absUploadBox" class="hidden bg-amber-50/70 border border-dashed border-amber-300 rounded-xl p-4 space-y-2.5">
+          <div class="text-xs font-bold text-amber-900">🔓 Master Toko Bulan &amp; Cabang Ini Belum Ada</div>
+          <p class="text-[11px] text-amber-800">Upload file CSV RRAK (<code>|</code>) pertama kali di sini, atau klik kunci langsung dari menu <b>1. Approval RRAK</b>.</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="file" id="absCsvInput" accept=".csv,.txt" multiple
+              class="flex-1 text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-indigo-600 file:text-white cursor-pointer bg-white border border-slate-300 rounded-lg p-1.5" />
+            <button id="btnAbsLock" onclick="lockAbsensiMaster()" disabled
+              class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-xs font-bold px-4 py-2 rounded-lg whitespace-nowrap">
+              🔒 Simpan &amp; Kunci Master
+            </button>
+          </div>
+          <p id="absUploadStatus" class="text-xs text-slate-600"></p>
+        </div>
+
+        <p id="absLoading" class="text-xs text-indigo-600 font-semibold hidden">⏳ Mengambil data absensi dari Google Sheets...</p>
+
+        <!-- KPI Absensi -->
+        <div id="absStats" class="hidden grid grid-cols-2 md:grid-cols-5 gap-3 pt-2">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Toko</div>
+            <div id="absStatTotal" class="text-xl font-extrabold text-slate-800">0</div>
+          </div>
+          <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+            <div class="text-[11px] text-emerald-700 font-semibold">Sudah Kumpul</div>
+            <div id="absStatSudah" class="text-xl font-extrabold text-emerald-800">0</div>
+          </div>
+          <div class="bg-red-50 p-3 rounded-xl border border-red-200">
+            <div class="text-[11px] text-red-700 font-semibold">Belum Kumpul</div>
+            <div id="absStatBelum" class="text-xl font-extrabold text-red-800">0</div>
+          </div>
+          <div class="bg-amber-50 p-3 rounded-xl border border-amber-200">
+            <div class="text-[11px] text-amber-700 font-semibold">Terlambat</div>
+            <div id="absStatTelat" class="text-xl font-extrabold text-amber-800">0</div>
+          </div>
+          <div class="bg-rose-50 p-3 rounded-xl border border-rose-200 cursor-pointer hover:bg-rose-100 transition" onclick="switchModule('modKurset')" title="Klik untuk ke menu Penagihan Kurset">
+            <div class="text-[11px] text-rose-700 font-semibold">Ada Kurset →</div>
+            <div id="absStatKurset" class="text-xl font-extrabold text-rose-800">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Absensi Sub-Tabs -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="flex overflow-x-auto border-b border-slate-200 text-xs sm:text-sm px-2">
+          <button onclick="switchSubTab('abs', 'absTabCheck')" id="sub-absTabCheck" class="px-4 py-3 whitespace-nowrap text-indigo-700 subtab-active">
+            ✅ Checklist per AS (<span id="absBadgeAS">0</span>)
+          </button>
+          <button onclick="switchSubTab('abs', 'absTabBelum')" id="sub-absTabBelum" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-indigo-700">
+            ⏳ Reminder Belum Kumpul (<span id="absBadgeBelum">0</span>)
+          </button>
+          <button onclick="switchSubTab('abs', 'absTabGrup')" id="sub-absTabGrup" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-indigo-700">
+            📢 Rekap Grup WA
+          </button>
+        </div>
+
+        <div id="absTabCheck" class="p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <input type="text" id="absSearch" oninput="renderAbsChecklist()" placeholder="Cari Nama AS, AM, atau Kode Toko..."
+              class="text-xs border border-slate-300 rounded-lg px-3 py-2 w-full sm:w-72" />
+            <select id="absFilter" onchange="renderAbsChecklist()" class="text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="ALL">Tampilkan: Semua Toko</option>
+              <option value="BELUM">Hanya Belum Kumpul</option>
+              <option value="SUDAH">Hanya Sudah Kumpul</option>
+              <option value="KURSET">Hanya Ada Kurset</option>
+            </select>
+          </div>
+          <div id="absChecklistBox" class="space-y-4"></div>
+        </div>
+
+        <div id="absTabBelum" class="p-5 hidden space-y-4">
+          <p class="text-xs text-slate-600">AS yang masih memiliki toko <b>BELUM KUMPUL FISIK PTJ</b> pada periode terpilih.</p>
+          <div id="absListBelum" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+        </div>
+
+        <div id="absTabGrup" class="p-5 hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-slate-600">Rekap progres fisik PTJ untuk Grup WA.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyTextEl('absGrupPreview', 'Teks Grup Absensi')" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📋 Copy Teks</button>
+              <button onclick="genAbsGrupImg('copy')" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📸 Copy Foto</button>
+              <button onclick="genAbsGrupImg('download')" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg">⬇️ PNG</button>
+            </div>
+          </div>
+          <textarea id="absGrupPreview" rows="15" readonly class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl p-3"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODULE 3: PENAGIHAN KURSET                                -->
+    <!-- ========================================================= -->
+    <section id="modKurset" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-800">💸 3. Penagihan Kurset RRAK (Struk / PTJ Tidak Lengkap)</h2>
+            <p class="text-xs text-slate-500">Upload file Excel Kurset (<code>.xlsx</code>). Otomatis membaca inisial AM/AS dan menyambungkan nomor WA dari Google Sheets.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="kurFilterPmbyrn" onchange="applyKursetFilter()" class="text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="ALL">Status PMBYRN: Semua</option>
+            </select>
+            <button onclick="resetKurset()" class="text-xs px-3 py-2 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-600 font-semibold">Reset</button>
+            <button onclick="exportKursetExcel()" id="btnKurExport" disabled
+              class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold px-4 py-2 rounded-lg shadow-sm">
+              📥 Download Resume Excel
+            </button>
+          </div>
+        </div>
+
+        <input type="file" id="kurExcelInput" accept=".xlsx,.xls,.csv"
+          class="block w-full text-xs text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-rose-50 file:text-rose-700 hover:file:bg-rose-100 cursor-pointer border border-dashed border-slate-300 rounded-xl p-2" />
+        <p id="kurFileStatus" class="text-xs text-slate-500">Belum ada file Excel Kurset dipilih.</p>
+
+        <div id="kurStats" class="hidden grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Item Kurset</div>
+            <div id="kurStatItem" class="text-2xl font-extrabold text-slate-800">0</div>
+          </div>
+          <div class="bg-blue-50 p-3 rounded-xl border border-blue-200">
+            <div class="text-[11px] text-blue-700 font-semibold">Toko Terkena</div>
+            <div id="kurStatToko" class="text-2xl font-extrabold text-blue-800">0</div>
+          </div>
+          <div class="bg-rose-50 p-3 rounded-xl border border-rose-200 col-span-2">
+            <div class="text-[11px] text-rose-700 font-semibold">Total Nominal Kurset</div>
+            <div id="kurStatRp" class="text-2xl font-extrabold text-rose-800">Rp 0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kurset Sub-Tabs -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="flex overflow-x-auto border-b border-slate-200 text-xs sm:text-sm px-2">
+          <button onclick="switchSubTab('kur', 'kurTabAS')" id="sub-kurTabAS" class="px-4 py-3 whitespace-nowrap text-rose-700 subtab-active">
+            👤 Tagih AS (<span id="kurBadgeAS">0</span>)
+          </button>
+          <button onclick="switchSubTab('kur', 'kurTabAM')" id="sub-kurTabAM" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-rose-700">
+            👔 Info AM (<span id="kurBadgeAM">0</span>)
+          </button>
+          <button onclick="switchSubTab('kur', 'kurTabGrup')" id="sub-kurTabGrup" class="px-4 py-3 whitespace-nowrap text-slate-500 hover:text-rose-700">
+            📢 Rekap Grup WA
+          </button>
+        </div>
+
+        <div id="kurTabAS" class="p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-2">
+              <input type="text" id="kurSearchAS" oninput="renderKurAS()" placeholder="Cari inisial AS / AM..."
+                class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-48" />
+              <select id="kurSortAS" onchange="renderKurAS()" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
+                <option value="RP">Urut: Nominal Terbesar</option>
+                <option value="AZ">Urut: Inisial A–Z</option>
+              </select>
+            </div>
+            <label class="text-xs flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-lg cursor-pointer">
+              <input type="checkbox" id="kurHideSentAS" onchange="renderKurAS()" />
+              Sembunyikan yg sudah ditagih hari ini
+            </label>
+          </div>
+          <div id="kurListAS" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file Excel Kurset di atas.</div>
+          </div>
+        </div>
+
+        <div id="kurTabAM" class="p-5 hidden space-y-4">
+          <div id="kurListAM" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="col-span-full text-center py-10 text-slate-400 text-sm">Silakan upload file Excel Kurset di atas.</div>
+          </div>
+        </div>
+
+        <div id="kurTabGrup" class="p-5 hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-slate-600">Ringkasan Penagihan Kurset untuk Grup WA.</p>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="copyTextEl('kurGrupPreview', 'Teks Grup Kurset')" class="bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📋 Copy Teks</button>
+              <button onclick="genKurGrupImg('copy')" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">📸 Copy Foto</button>
+              <button onclick="genKurGrupImg('download')" class="bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg">⬇️ PNG</button>
+            </div>
+          </div>
+          <textarea id="kurGrupPreview" rows="15" readonly class="w-full font-mono text-xs bg-slate-50 border border-slate-300 rounded-xl p-3"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- MODULE 4: KONTAK TERPADU (NIK + INISIAL) & PENGATURAN     -->
+    <!-- ========================================================= -->
+    <section id="modSettings" class="hidden space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+          <h3 class="font-extrabold text-sm text-slate-800">🔗 URL Google Apps Script (Database Cloud)</h3>
+          <input type="url" id="gasUrlInput" class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2" />
+          <div class="flex gap-2">
+            <button onclick="saveGasUrl()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3.5 py-2 rounded-lg">Simpan &amp; Sync</button>
+            <button onclick="syncContactsFromSheets(true)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3.5 py-2 rounded-lg">🔄 Refresh</button>
+          </div>
+          <p id="setGasStatus" class="text-xs text-slate-500"></p>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-3">
+          <h3 class="font-extrabold text-sm text-slate-800">🏢 Mapping Kode Cabang CSV</h3>
+          <p class="text-[11px] text-slate-500">Pisahkan dengan koma (contoh: <code>G157:LBK, G033:TGR, G123:PRG</code>). Jika kode CSV tidak terdaftar, otomatis memakai Cabang Aktif.</p>
+          <input type="text" id="branchMapInput" class="w-full text-xs border border-slate-300 rounded-lg px-3 py-2" />
+          <button onclick="saveBranchMap()" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-lg">Simpan Mapping</button>
+        </div>
+      </div>
+
+      <!-- Unified Contacts Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-sm text-slate-800">📱 Database Kontak Terpadu (NIK + Inisial 3 Huruf)</h3>
+            <p class="text-xs text-slate-500">Satu database di Google Sheets untuk <b>Approval</b> (NIK), <b>Absensi PTJ</b> (NIK), dan <b>Kurset</b> (Inisial).</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input type="text" id="searchKontak" oninput="renderContactsTable()" placeholder="Cari NIK, Nama, Inisial..."
+              class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-48" />
+            <button onclick="addNewContactRow()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+              + Tambah Kontak
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-[460px]">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-100 sticky top-0">
+              <tr>
+                <th class="p-2.5 border-b">NIK</th>
+                <th class="p-2.5 border-b">Nama PIC</th>
+                <th class="p-2.5 border-b">Jabatan</th>
+                <th class="p-2.5 border-b">Inisial (3 Hrf)</th>
+                <th class="p-2.5 border-b">Cabang</th>
+                <th class="p-2.5 border-b">Nomor WA</th>
+                <th class="p-2.5 border-b text-center">Simpan</th>
+              </tr>
+            </thead>
+            <tbody id="contactsBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
   </main>
 
-  <!-- Hidden Zone untuk Render Foto PNG -->
   <div id="capture-zone"></div>
-
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-lg hidden z-50"></div>
+  <div id="toast" class="fixed bottom-5 right-5 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl hidden z-50"></div>
 
 <script>
+  // =========================================================================
+  // GLOBAL CONFIG & STATE
+  // =========================================================================
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxNaT647gB6HQjQQdYHx4fTbplbeL37H6TQ74_7a_8SqS1P_xsxLGUJ4U416dp0tfWHRQ/exec';
+  const BRANCHES = {
+    LBK: { code: 'LBK', name: 'CAB LEBAK', color: 'bg-blue-600', pill: 'bg-blue-600 text-white shadow' },
+    TGR: { code: 'TGR', name: 'CAB TANGERANG', color: 'bg-emerald-600', pill: 'bg-emerald-600 text-white shadow' },
+    PRG: { code: 'PRG', name: 'CAB PARUNG', color: 'bg-amber-600', pill: 'bg-amber-600 text-white shadow' }
+  };
 
-  let allRows = [];
-  let blmAmDbmRows = [];
-  let blmAsRows = [];
-  let resumeRows = [];
-  let contactsMap = {}; // { "2011006772": { nama: "EKI FIRDAUS", jabatan: "AS", wa: "628..." } }
-  let sentTracker = {}; // { "AS_2011006772": true }
+  let activeBranch = localStorage.getItem('rrak_active_branch') || 'LBK';
+  let activeModule = 'modApproval';
 
-  function getGasUrl() {
-    return (localStorage.getItem('rrak_gas_url') || DEFAULT_GAS_URL).trim();
-  }
+  // Unified Contacts
+  let contactsList = []; // [{ id, nik, nama, jabatan, wa, inisial, cabang }]
+  let contactByNik = {};
+  let contactByIni = {};
 
+  // Daily Sent Tracker (persisted per date)
+  const TODAY_ISO = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  })();
+  let sentMap = JSON.parse(localStorage.getItem('rrak_sent_' + TODAY_ISO) || '{}');
+
+  // Module 1: Approval state
+  let appAll = [], appBlmAmDbm = [], appBlmAs = [], appResume = [];
+
+  // Module 2: Absensi PTJ state
+  let absStores = [], absPending = [], absLocked = false;
+
+  // Module 3: Kurset state
+  let kurRaw = [], kurFiltered = [], kurDocTitle = 'KURSET RRAK';
+
+  function getGasUrl() { return (localStorage.getItem('rrak_gas_url') || DEFAULT_GAS_URL).trim(); }
+  function getBranchObj() { return BRANCHES[activeBranch] || BRANCHES.LBK; }
+
+  // =========================================================================
+  // INITIALIZATION
+  // =========================================================================
   window.addEventListener('DOMContentLoaded', () => {
-    const savedUrl = getGasUrl();
-    const savedMap = localStorage.getItem('rrak_branch_map') || 'G157:LBK';
-    const savedTitle = localStorage.getItem('rrak_branch_title') || 'CAB LEBAK';
-    const savedContacts = localStorage.getItem('rrak_contacts_nik_cache');
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    document.getElementById('absBulanInput').value = ym;
+    document.getElementById('bridgeBulanInput').value = ym;
+    document.getElementById('gasUrlInput').value = getGasUrl();
+    document.getElementById('branchMapInput').value = localStorage.getItem('rrak_branch_map') || 'G157:LBK';
 
-    document.getElementById('gasUrlInput').value = savedUrl;
-    document.getElementById('branchMapInput').value = savedMap;
-    document.getElementById('branchTitleInput').value = savedTitle;
+    const cached = localStorage.getItem('rrak_contacts_v3');
+    if (cached) {
+      try { rebuildContactIndexes(JSON.parse(cached)); } catch(e) {}
+    }
 
-    if (savedContacts) {
-      try { contactsMap = JSON.parse(savedContacts); } catch(e) {}
-    }
-    if (savedUrl) {
-      loadContactsFromSheets();
-    } else {
-      renderContactsTable();
-    }
+    setBranch(activeBranch, false);
+    switchModule('modApproval');
+    syncContactsFromSheets(false);
   });
 
   function showToast(msg) {
     const t = document.getElementById('toast');
     t.textContent = msg;
     t.classList.remove('hidden');
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3000);
+    clearTimeout(window._toastT);
+    window._toastT = setTimeout(() => t.classList.add('hidden'), 3000);
   }
 
   function getGreeting() {
@@ -293,893 +621,1247 @@
     return clean;
   }
 
-  function parseBranchMap() {
-    const raw = document.getElementById('branchMapInput').value || 'G157:LBK';
-    const map = {};
-    raw.split(',').forEach(pair => {
-      const [k, v] = pair.split(':').map(s => (s || '').trim().toUpperCase());
-      if (k && v) map[k] = v;
-    });
-    return map;
+  function formatRp(n) { return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID'); }
+
+  function formatDateID(iso) {
+    if (!iso) return '-';
+    const [y, m, d] = iso.split('-').map(Number);
+    const ms = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    return `${String(d).padStart(2,'0')} ${ms[m-1]} ${y}`;
   }
 
-  function splitNikNama(str) {
-    if (!str) return { nik: '', nama: '' };
-    const idx = str.indexOf('-');
-    if (idx === -1) {
-      const clean = str.trim().toUpperCase();
-      return { nik: clean, nama: clean };
-    }
-    return {
-      nik: str.slice(0, idx).trim(),
-      nama: str.slice(idx + 1).trim().toUpperCase()
-    };
+  function markSent(key) {
+    sentMap[key] = true;
+    localStorage.setItem('rrak_sent_' + TODAY_ISO, JSON.stringify(sentMap));
   }
 
-  function splitToko(str) {
-    if (!str) return { kode: '', toko: '' };
-    const idx = str.indexOf('-');
-    if (idx === -1) return { kode: str.trim(), toko: '' };
-    return {
-      kode: str.slice(0, idx).trim().toUpperCase(),
-      toko: str.slice(idx + 1).trim().toUpperCase()
-    };
-  }
-
-  // Multi-CSV Upload
-  document.getElementById('csvInput').addEventListener('change', async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-
-    const branchMap = parseBranchMap();
-    const seenKeys = new Set();
-    const parsed = [];
-
-    for (const file of files) {
-      const text = await file.text();
-      const lines = text.replace(/^\uFEFF/, '').replace(/\x1a/g, '').split(/\r?\n/);
-      if (lines.length < 2) continue;
-
-      const headers = lines[0].split('|').map(h => h.trim().toLowerCase());
-      const idxCab = headers.findIndex(h => h.includes('kode cabang'));
-      const idxAM = headers.findIndex(h => h.includes('nama am'));
-      const idxAS = headers.findIndex(h => h.includes('nama as'));
-      const idxToko = headers.findIndex(h => h.includes('kode-nama toko'));
-      const idxQty = headers.findIndex(h => h.includes('qty'));
-      const idxRp = headers.findIndex(h => h.includes('rp'));
-      const idxAppAS = headers.findIndex(h => h.includes('approval as'));
-      const idxAppAM = headers.findIndex(h => h.includes('approval am'));
-      const idxAppDBM = headers.findIndex(h => h.includes('branch mgr') || h.includes('dbm'));
-
-      for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        const cols = line.split('|').map(c => c.trim());
-        if (cols.length < 9) continue;
-
-        const rawCab = (cols[idxCab] || '').toUpperCase();
-        const cabang = branchMap[rawCab] || rawCab;
-        const am = splitNikNama(cols[idxAM]);
-        const as = splitNikNama(cols[idxAS]);
-        const { kode, toko } = splitToko(cols[idxToko]);
-        if (!kode) continue;
-
-        const uniqueKey = `${cabang}_${kode}`;
-        if (seenKeys.has(uniqueKey)) continue;
-        seenKeys.add(uniqueKey);
-
-        const qty = Number(String(cols[idxQty] || '0').replace(/[^0-9.-]/g, '')) || 0;
-        const rp = Number(String(cols[idxRp] || '0').replace(/[^0-9.-]/g, '')) || 0;
-        const appAS = (cols[idxAppAS] || '').toUpperCase();
-        const appAM = (cols[idxAppAM] || '').toUpperCase();
-        const appDBM = (cols[idxAppDBM] || '').toUpperCase();
-
-        parsed.push({
-          cabang,
-          nikAM: am.nik, namaAM: am.nama,
-          nikAS: as.nik, namaAS: as.nama,
-          kode, toko, qty, rp, appAS, appAM, appDBM
-        });
-
-        if (as.nik) {
-          if (!contactsMap[as.nik]) contactsMap[as.nik] = { nama: as.nama, jabatan: 'AS', wa: '' };
-          else if (!contactsMap[as.nik].nama) contactsMap[as.nik].nama = as.nama;
-        }
-        if (am.nik) {
-          if (!contactsMap[am.nik]) contactsMap[am.nik] = { nama: am.nama, jabatan: 'AM', wa: '' };
-          else if (!contactsMap[am.nik].nama) contactsMap[am.nik].nama = am.nama;
-        }
-      }
-    }
-
-    allRows = parsed;
-    processRecap();
-    document.getElementById('fileStatus').textContent =
-      `✅ Berhasil membaca ${files.length} file CSV (${allRows.length} toko unik).`;
-  });
-
-  function buildResumeData() {
-    const map = {};
-    allRows.forEach(r => {
-      const key = `${r.cabang}|${r.nikAM}|${r.nikAS}`;
-      if (!map[key]) {
-        map[key] = {
-          cabang: r.cabang,
-          nikAM: r.nikAM,
-          namaAM: r.namaAM,
-          nikAS: r.nikAS,
-          namaAS: r.namaAS,
-          totalToko: 0,
-          sudahOK: 0,
-          blmAS: 0,
-          tungguAMDBM: 0,
-          totalBlm: 0,
-          rpBlm: 0
-        };
-      }
-      const item = map[key];
-      item.totalToko += 1;
-      const isAllOk = r.appAS === 'OK' && r.appAM === 'OK' && r.appDBM === 'OK';
-      if (isAllOk) {
-        item.sudahOK += 1;
-      } else {
-        item.totalBlm += 1;
-        item.rpBlm += r.rp;
-        if (r.appAS !== 'OK') item.blmAS += 1;
-        else item.tungguAMDBM += 1;
-      }
-    });
-
-    return Object.values(map).sort((a, b) => {
-      if (a.cabang !== b.cabang) return a.cabang.localeCompare(b.cabang);
-      if (a.namaAM !== b.namaAM) return a.namaAM.localeCompare(b.namaAM);
-      return a.namaAS.localeCompare(b.namaAS);
-    });
-  }
-
-  function processRecap() {
-    blmAmDbmRows = allRows.filter(r => r.appAS !== 'OK' || r.appAM !== 'OK' || r.appDBM !== 'OK');
-    blmAmDbmRows.sort((a, b) => {
-      const asOrderA = a.appAS === 'NOK' ? 0 : 1;
-      const asOrderB = b.appAS === 'NOK' ? 0 : 1;
-      if (asOrderA !== asOrderB) return asOrderA - asOrderB;
-      if (a.namaAM !== b.namaAM) return a.namaAM.localeCompare(b.namaAM);
-      if (a.namaAS !== b.namaAS) return a.namaAS.localeCompare(b.namaAS);
-      return a.kode.localeCompare(b.kode);
-    });
-
-    blmAsRows = allRows.filter(r => r.appAS !== 'OK');
-    blmAsRows.sort((a, b) => {
-      if (a.namaAM !== b.namaAM) return a.namaAM.localeCompare(b.namaAM);
-      if (a.namaAS !== b.namaAS) return a.namaAS.localeCompare(b.namaAS);
-      return a.kode.localeCompare(b.kode);
-    });
-
-    resumeRows = buildResumeData();
-
-    const okCount = allRows.length - blmAmDbmRows.length;
-    document.getElementById('statTotal').textContent = allRows.length;
-    document.getElementById('statBlmAS').textContent = blmAsRows.length;
-    document.getElementById('statBlmAM').textContent = blmAmDbmRows.length;
-    document.getElementById('statOK').textContent = okCount;
-    document.getElementById('summaryCards').classList.remove('hidden');
-    document.getElementById('btnExport').disabled = allRows.length === 0;
-
-    renderAS();
-    renderAM();
-    renderGrup();
-    renderTable('RESUME');
-    renderContactsTable();
-  }
-
-  function resetData() {
-    allRows = []; blmAmDbmRows = []; blmAsRows = []; resumeRows = []; sentTracker = {};
-    document.getElementById('csvInput').value = '';
-    document.getElementById('fileStatus').textContent = 'Data direset. Silakan upload CSV.';
-    document.getElementById('summaryCards').classList.add('hidden');
-    document.getElementById('btnExport').disabled = true;
-    document.getElementById('listAS').innerHTML = '<div class="col-span-full text-center py-10 text-slate-400 text-sm">Belum ada data.</div>';
-    document.getElementById('listAM').innerHTML = '<div class="col-span-full text-center py-10 text-slate-400 text-sm">Belum ada data.</div>';
-    document.getElementById('grupTextPreview').value = '';
-    document.getElementById('tableHead').innerHTML = '';
-    document.getElementById('tableBody').innerHTML = '';
-    document.getElementById('badgeAS').textContent = '0';
-    document.getElementById('badgeAM').textContent = '0';
+  function copyTextEl(id, label) {
+    const val = document.getElementById(id).value;
+    if (!val) return;
+    navigator.clipboard.writeText(val).then(() => showToast(`✅ ${label} berhasil di-copy!`));
   }
 
   function groupBy(arr, key) {
     return arr.reduce((acc, item) => {
-      const k = item[key] || 'TANPA_NIK';
+      const k = item[key] || 'LAINNYA';
       if (!acc[k]) acc[k] = [];
       acc[k].push(item);
       return acc;
     }, {});
   }
 
-  function buildASText(namaAS, items) {
-    const branch = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    let txt = `${getGreeting()} Pak/Bu *${namaAS}*,\n`;
-    txt += `Mohon bantuannya untuk segera melakukan *Approval RRAK (Level AS)* ${branch}.\n\n`;
-    txt += `📊 *Total Belum Approve:* ${items.length} Toko\n`;
-    txt += `📋 *Daftar Toko:*\n`;
-    items.forEach((r, idx) => {
-      txt += `${idx + 1}. \`${r.kode}\` - ${r.toko}\n`;
-    });
-    txt += `\nTerima kasih atas kerjasamanya 🙏`;
-    return txt;
-  }
+  // =========================================================================
+  // BRANCH & MODULE NAVIGATION
+  // =========================================================================
+  function setBranch(code, reloadAbsensi = true) {
+    activeBranch = BRANCHES[code] ? code : 'LBK';
+    localStorage.setItem('rrak_active_branch', activeBranch);
+    const b = getBranchObj();
 
-  function buildAMText(namaAM, items) {
-    const branch = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    const siapAM = items.filter(r => r.appAS === 'OK');
-    const blmAS = items.filter(r => r.appAS !== 'OK');
-
-    let txt = `${getGreeting()} Pak/Bu *${namaAM}*,\n`;
-    txt += `Mohon bantuannya untuk follow up & *Approval RRAK (Level AM)* ${branch}.\n\n`;
-    txt += `📊 *Total Belum Approve AM:* ${items.length} Toko\n`;
-
-    if (siapAM.length > 0) {
-      txt += `\n✅ *Sudah Approve AS (Siap Approve AM: ${siapAM.length} Toko):*\n`;
-      siapAM.forEach((r, idx) => {
-        txt += `${idx + 1}. \`${r.kode}\` - ${r.toko} _(AS: ${r.namaAS})_\n`;
-      });
-    }
-    if (blmAS.length > 0) {
-      txt += `\n⏳ *Masih Belum Approve AS (${blmAS.length} Toko):*\n`;
-      blmAS.forEach((r, idx) => {
-        txt += `${idx + 1}. \`${r.kode}\` - ${r.toko} _(AS: ${r.namaAS})_\n`;
-      });
-    }
-    txt += `\nTerima kasih atas kerjasamanya 🙏`;
-    return txt;
-  }
-
-  // Render Tab AS (Grouped by nikAS)
-  function renderAS() {
-    const grouped = groupBy(blmAsRows, 'nikAS');
-    const niks = Object.keys(grouped).sort((a, b) => {
-      const nA = grouped[a][0]?.namaAS || '';
-      const nB = grouped[b][0]?.namaAS || '';
-      return nA.localeCompare(nB);
-    });
-    document.getElementById('badgeAS').textContent = niks.length;
-
-    const q = (document.getElementById('searchAS').value || '').toUpperCase();
-    const filtered = niks.filter(nik => {
-      const nama = grouped[nik][0]?.namaAS || '';
-      return nik.toUpperCase().includes(q) || nama.includes(q);
-    });
-    const container = document.getElementById('listAS');
-
-    if (!filtered.length) {
-      container.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada toko yang belum di-approve AS. 🎉</div>';
-      return;
-    }
-
-    container.innerHTML = filtered.map(nik => {
-      const items = grouped[nik];
-      const nama = items[0]?.namaAS || nik;
-      const amName = items[0]?.namaAM || '-';
-      const wa = formatWA(contactsMap[nik]?.wa);
-      const isSent = !!sentTracker['AS_' + nik];
-      const safeNik = encodeURIComponent(nik);
-
-      return `
-      <div class="border ${isSent ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
-        <div>
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <h4 class="font-bold text-slate-800 text-sm">${nama}</h4>
-                <span class="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${nik}</span>
-              </div>
-              <p class="text-[11px] text-slate-500 mt-0.5">AM: ${amName} • WA: ${wa ? '+' + wa : '<span class="text-red-500 font-semibold">Belum ada nomor</span>'}</p>
-            </div>
-            <span class="bg-red-100 text-red-700 text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap">
-              ${items.length} Toko
-            </span>
-          </div>
-          <div class="mt-3 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2.5 text-xs space-y-1 border border-slate-100">
-            ${items.map((r, i) => `<div class="flex gap-1.5"><span class="text-slate-400">${i+1}.</span><span class="font-mono font-semibold text-blue-700">${r.kode}</span><span class="truncate">${r.toko}</span></div>`).join('')}
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-          <button onclick="sendWA('AS', decodeURIComponent('${safeNik}'))"
-            class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
-            💬 Kirim WA
-          </button>
-          <button onclick="copyPICText('AS', decodeURIComponent('${safeNik}'))"
-            class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            📋 Teks
-          </button>
-          <button onclick="generatePICImage('AS', decodeURIComponent('${safeNik}'), 'copy')"
-            class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            📸 Copy Foto
-          </button>
-          <button onclick="generatePICImage('AS', decodeURIComponent('${safeNik}'), 'download')"
-            class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            ⬇️ PNG
-          </button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  // Render Tab AM (Grouped by nikAM)
-  function renderAM() {
-    const onlyAsOk = document.getElementById('onlyAsOkForAM').checked;
-    const source = onlyAsOk
-      ? blmAmDbmRows.filter(r => r.appAS === 'OK' && r.appAM !== 'OK')
-      : blmAmDbmRows.filter(r => r.appAM !== 'OK');
-
-    const grouped = groupBy(source, 'nikAM');
-    const niks = Object.keys(grouped).sort((a, b) => {
-      const nA = grouped[a][0]?.namaAM || '';
-      const nB = grouped[b][0]?.namaAM || '';
-      return nA.localeCompare(nB);
-    });
-    document.getElementById('badgeAM').textContent = niks.length;
-
-    const container = document.getElementById('listAM');
-    if (!niks.length) {
-      container.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada toko yang belum di-approve AM. 🎉</div>';
-      return;
-    }
-
-    container.innerHTML = niks.map(nik => {
-      const items = grouped[nik];
-      const nama = items[0]?.namaAM || nik;
-      const siapCount = items.filter(r => r.appAS === 'OK').length;
-      const blmAsCount = items.length - siapCount;
-      const wa = formatWA(contactsMap[nik]?.wa);
-      const isSent = !!sentTracker['AM_' + nik];
-      const safeNik = encodeURIComponent(nik);
-
-      return `
-      <div class="border ${isSent ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
-        <div>
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="flex items-center gap-2">
-                <h4 class="font-bold text-slate-800 text-sm">${nama}</h4>
-                <span class="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded">${nik}</span>
-              </div>
-              <p class="text-[11px] text-slate-500 mt-0.5">WA: ${wa ? '+' + wa : '<span class="text-red-500 font-semibold">Belum ada nomor</span>'}</p>
-            </div>
-            <div class="text-right">
-              <span class="bg-amber-100 text-amber-800 text-xs font-bold px-2.5 py-1 rounded-full">${items.length} Toko</span>
-              <div class="text-[10px] text-slate-500 mt-1">Siap AM: <b>${siapCount}</b> | Blm AS: <b>${blmAsCount}</b></div>
-            </div>
-          </div>
-          <div class="mt-3 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2.5 text-xs space-y-1 border border-slate-100">
-            ${items.map((r, i) => `
-              <div class="flex items-center justify-between gap-1.5">
-                <div class="truncate"><span class="text-slate-400 mr-1">${i+1}.</span><span class="font-mono font-semibold text-blue-700 mr-1">${r.kode}</span>${r.toko}</div>
-                <span class="text-[10px] px-1.5 py-0.5 rounded ${r.appAS === 'OK' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">AS:${r.appAS}</span>
-              </div>`).join('')}
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
-          <button onclick="sendWA('AM', decodeURIComponent('${safeNik}'))"
-            class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
-            💬 Kirim WA
-          </button>
-          <button onclick="copyPICText('AM', decodeURIComponent('${safeNik}'))"
-            class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            📋 Teks
-          </button>
-          <button onclick="generatePICImage('AM', decodeURIComponent('${safeNik}'), 'copy')"
-            class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            📸 Copy Foto
-          </button>
-          <button onclick="generatePICImage('AM', decodeURIComponent('${safeNik}'), 'download')"
-            class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-semibold px-2.5 py-2 rounded-lg">
-            ⬇️ PNG
-          </button>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  function getPICData(role, nik) {
-    let items = [];
-    if (role === 'AS') {
-      items = blmAsRows.filter(r => r.nikAS === nik);
-      return { nama: items[0]?.namaAS || contactsMap[nik]?.nama || nik, items };
-    }
-    const onlyAsOk = document.getElementById('onlyAsOkForAM').checked;
-    items = blmAmDbmRows.filter(r => r.nikAM === nik && r.appAM !== 'OK' && (!onlyAsOk || r.appAS === 'OK'));
-    return { nama: items[0]?.namaAM || contactsMap[nik]?.nama || nik, items };
-  }
-
-  function sendWA(role, nik) {
-    const { nama, items } = getPICData(role, nik);
-    const wa = formatWA(contactsMap[nik]?.wa);
-    if (!wa) {
-      alert(`Nomor WA untuk ${nama} (NIK: ${nik}) belum diisi! Silakan isi di tab "Kontak (NIK) & Sheets".`);
-      switchTab('tabSetting');
-      document.getElementById('searchContact').value = nik;
-      renderContactsTable();
-      return;
-    }
-    const text = role === 'AS' ? buildASText(nama, items) : buildAMText(nama, items);
-    sentTracker[role + '_' + nik] = true;
-    role === 'AS' ? renderAS() : renderAM();
-    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(text)}`, '_blank');
-  }
-
-  function copyPICText(role, nik) {
-    const { nama, items } = getPICData(role, nik);
-    const text = role === 'AS' ? buildASText(nama, items) : buildAMText(nama, items);
-    navigator.clipboard.writeText(text).then(() => showToast(`✅ Teks untuk ${nama} berhasil di-copy!`));
-  }
-
-  // Render Grup WA Recap
-  function renderGrup() {
-    const branch = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const byAM = groupBy(blmAmDbmRows, 'nikAM');
-    const amNiks = Object.keys(byAM).sort((a, b) => (byAM[a][0]?.namaAM || '').localeCompare(byAM[b][0]?.namaAM || ''));
-
-    let txt = `📢 *UPDATE OUTSTANDING APPROVAL RRAK - ${branch}*\n`;
-    txt += `📅 Tanggal: ${today}\n`;
-    txt += `━━━━━━━━━━━━━━━━━━\n`;
-    txt += `🔴 Belum Approve AS: *${blmAsRows.length} Toko*\n`;
-    txt += `🟡 Belum Approve AM/DBM: *${blmAmDbmRows.length} Toko*\n`;
-    txt += `━━━━━━━━━━━━━━━━━━\n\n`;
-
-    amNiks.forEach((amNik, i) => {
-      const amItems = byAM[amNik];
-      const amNama = amItems[0]?.namaAM || amNik;
-      const byAS = groupBy(amItems, 'nikAS');
-      txt += `*${i + 1}. AM: ${amNama}* (Total: ${amItems.length} Toko)\n`;
-      Object.keys(byAS)
-        .sort((a, b) => (byAS[a][0]?.namaAS || '').localeCompare(byAS[b][0]?.namaAS || ''))
-        .forEach(asNik => {
-          const asItems = byAS[asNik];
-          const asNama = asItems[0]?.namaAS || asNik;
-          const nokAS = asItems.filter(r => r.appAS !== 'OK').length;
-          const okAS = asItems.length - nokAS;
-          let detail = [];
-          if (nokAS > 0) detail.push(`Blm AS: ${nokAS}`);
-          if (okAS > 0) detail.push(`Tunggu AM: ${okAS}`);
-          txt += `   • ${asNama}: *${asItems.length} toko* (${detail.join(', ')})\n`;
-        });
-      txt += `\n`;
+    ['LBK','TGR','PRG'].forEach(c => {
+      const btn = document.getElementById('btnBranch-' + c);
+      btn.className = c === activeBranch
+        ? `px-3 py-1.5 rounded-lg text-xs font-bold transition ${BRANCHES[c].pill}`
+        : 'px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-300 hover:bg-slate-700';
     });
 
-    txt += `Mohon bantuan Bapak/Ibu AM & AS untuk segera melakukan approval. Terima kasih 🙏`;
-    document.getElementById('grupTextPreview').value = txt;
+    document.getElementById('branchBanner').className = `${b.color} text-white text-xs py-1.5 px-4 transition-colors`;
+    document.getElementById('activeBranchLabel').textContent = `${b.name} (${b.code})`;
+    document.getElementById('bridgeBranchCode').textContent = b.code;
+
+    if (appAll.length) { renderAppGrup(); }
+    if (reloadAbsensi && activeModule === 'modAbsensi') loadAbsensiFromSheets();
+    showToast(`🏢 Cabang aktif: ${b.name}`);
   }
 
-  function copyGrupText() {
-    const txt = document.getElementById('grupTextPreview').value;
-    if (!txt) return;
-    navigator.clipboard.writeText(txt).then(() => showToast('✅ Teks Rekap Grup berhasil di-copy!'));
-  }
-
-  // Generate PNG Image for PIC
-  async function generatePICImage(role, nik, mode) {
-    const { nama, items } = getPICData(role, nik);
-    const branch = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const zone = document.getElementById('capture-zone');
-
-    zone.innerHTML = `
-      <div id="pic-card" style="width: 560px; background: #ffffff; padding: 20px; border-radius: 12px; font-family: Arial, sans-serif; color: #1e293b; border: 2px solid #1d4ed8;">
-        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 12px;">
-          <div>
-            <div style="font-size: 11px; font-weight: 700; color: #2563eb; text-transform: uppercase;">REMINDER APPROVAL RRAK (${role}) • ${branch}</div>
-            <div style="font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 2px;">${nama}</div>
-          </div>
-          <div style="text-align:right;">
-            <div style="background:#dc2626; color:#fff; font-weight:700; font-size:13px; padding:4px 10px; border-radius:20px;">${items.length} Toko</div>
-            <div style="font-size:10px; color:#64748b; margin-top:4px;">${today}</div>
-          </div>
-        </div>
-        <table style="width:100%; border-collapse:collapse; font-size:12px;">
-          <thead>
-            <tr style="background:#1e3a8a; color:#ffffff;">
-              <th style="padding:6px; text-align:center; width:36px;">No</th>
-              <th style="padding:6px; text-align:left; width:70px;">Kode</th>
-              <th style="padding:6px; text-align:left;">Nama Toko</th>
-              ${role === 'AM' ? '<th style="padding:6px; text-align:center; width:65px;">App AS</th>' : ''}
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map((r, i) => `
-              <tr style="background:${i % 2 === 0 ? '#f8fafc' : '#ffffff'}; border-bottom:1px solid #e2e8f0;">
-                <td style="padding:6px; text-align:center; color:#64748b;">${i + 1}</td>
-                <td style="padding:6px; font-weight:700; color:#1d4ed8;">${r.kode}</td>
-                <td style="padding:6px; font-weight:600;">${r.toko}</td>
-                ${role === 'AM' ? `<td style="padding:6px; text-align:center; font-weight:700; color:${r.appAS === 'OK' ? '#059669' : '#dc2626'};">${r.appAS}</td>` : ''}
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-        <div style="margin-top:12px; font-size:11px; color:#475569; text-align:center;">
-          Mohon segera dilakukan approval RRAK. Terima kasih 🙏
-        </div>
-      </div>`;
-
-    await exportNodeToImage(document.getElementById('pic-card'), `RRAK_${role}_${nama.replace(/\s+/g, '_')}.png`, mode);
-  }
-
-  // Generate PNG Image for Grup
-  async function generateGrupImage(mode) {
-    if (!blmAmDbmRows.length) return;
-    const branch = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    const today = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-    const byAM = groupBy(blmAmDbmRows, 'nikAM');
-    const zone = document.getElementById('capture-zone');
-
-    let rowsHtml = '';
-    let no = 1;
-    Object.keys(byAM)
-      .sort((a, b) => (byAM[a][0]?.namaAM || '').localeCompare(byAM[b][0]?.namaAM || ''))
-      .forEach(amNik => {
-        const amNama = byAM[amNik][0]?.namaAM || amNik;
-        const byAS = groupBy(byAM[amNik], 'nikAS');
-        Object.keys(byAS)
-          .sort((a, b) => (byAS[a][0]?.namaAS || '').localeCompare(byAS[b][0]?.namaAS || ''))
-          .forEach(asNik => {
-            const list = byAS[asNik];
-            const asNama = list[0]?.namaAS || asNik;
-            const blmAS = list.filter(r => r.appAS !== 'OK').length;
-            const siapAM = list.length - blmAS;
-            rowsHtml += `
-              <tr style="background:${no % 2 === 0 ? '#ffffff' : '#f8fafc'}; border-bottom:1px solid #e2e8f0;">
-                <td style="padding:6px; text-align:center;">${no++}</td>
-                <td style="padding:6px; font-weight:700;">${amNama}</td>
-                <td style="padding:6px;">${asNama}</td>
-                <td style="padding:6px; text-align:center; font-weight:700; color:${blmAS > 0 ? '#dc2626' : '#94a3b8'};">${blmAS}</td>
-                <td style="padding:6px; text-align:center; font-weight:700; color:${siapAM > 0 ? '#d97706' : '#94a3b8'};">${siapAM}</td>
-                <td style="padding:6px; text-align:center; font-weight:800; color:#0f172a;">${list.length}</td>
-              </tr>`;
-          });
-      });
-
-    zone.innerHTML = `
-      <div id="grup-card" style="width: 680px; background: #ffffff; padding: 20px; border-radius: 12px; font-family: Arial, sans-serif; color: #1e293b; border: 2px solid #1e3a8a;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <div>
-            <div style="font-size:17px; font-weight:800; color:#1e3a8a;">REKAP OUTSTANDING APPROVAL RRAK</div>
-            <div style="font-size:12px; color:#64748b;">${branch} • Update: ${today}</div>
-          </div>
-          <div style="display:flex; gap:8px;">
-            <div style="background:#fee2e2; color:#b91c1c; padding:6px 12px; border-radius:8px; text-align:center;">
-              <div style="font-size:10px;">Blm AS</div><div style="font-size:16px; font-weight:800;">${blmAsRows.length}</div>
-            </div>
-            <div style="background:#fef3c7; color:#b45309; padding:6px 12px; border-radius:8px; text-align:center;">
-              <div style="font-size:10px;">Total Blm AM/DBM</div><div style="font-size:16px; font-weight:800;">${blmAmDbmRows.length}</div>
-            </div>
-          </div>
-        </div>
-        <table style="width:100%; border-collapse:collapse; font-size:12px;">
-          <thead>
-            <tr style="background:#1e3a8a; color:#fff;">
-              <th style="padding:7px; text-align:center;">No</th>
-              <th style="padding:7px; text-align:left;">Nama AM</th>
-              <th style="padding:7px; text-align:left;">Nama AS</th>
-              <th style="padding:7px; text-align:center;">Blm AS</th>
-              <th style="padding:7px; text-align:center;">Tunggu AM</th>
-              <th style="padding:7px; text-align:center;">Total</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      </div>`;
-
-    await exportNodeToImage(document.getElementById('grup-card'), `REKAP_GRUP_RRAK_${today.replace(/\s+/g,'_')}.png`, mode);
-  }
-
-  async function exportNodeToImage(node, filename, mode) {
-    showToast('⏳ Sedang membuat gambar PNG...');
-    const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff' });
-    canvas.toBlob(async (blob) => {
-      if (mode === 'copy' && navigator.clipboard && window.ClipboardItem) {
-        try {
-          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          showToast('✅ Foto berhasil di-copy! Tinggal Paste (Ctrl+V) di WhatsApp.');
-          return;
-        } catch (err) {}
-      }
-      const file = new File([blob], filename, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: filename });
-          return;
-        } catch (e) {}
-      }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('✅ Foto PNG berhasil didownload!');
-    }, 'image/png');
-  }
-
-  // Render Table Preview (Resume / Detail AM_DBM / Detail AS)
-  function renderTable(type) {
-    const activeCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-blue-600 text-white';
-    const idleCls = 'text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700';
-
-    document.getElementById('btnTblResume').className = type === 'RESUME' ? activeCls : idleCls;
-    document.getElementById('btnTblAM').className = type === 'AM_DBM' ? activeCls : idleCls;
-    document.getElementById('btnTblAS').className = type === 'AS' ? activeCls : idleCls;
-
-    const thead = document.getElementById('tableHead');
-    const tbody = document.getElementById('tableBody');
-
-    if (type === 'RESUME') {
-      thead.innerHTML = `
-        <tr>
-          <th class="p-2 border-b text-center">NO</th>
-          <th class="p-2 border-b">CABANG</th>
-          <th class="p-2 border-b">Nama AM</th>
-          <th class="p-2 border-b">Nama AS</th>
-          <th class="p-2 border-b text-center">Total Toko</th>
-          <th class="p-2 border-b text-center">Sudah OK</th>
-          <th class="p-2 border-b text-center text-red-700">Blm Approve AS</th>
-          <th class="p-2 border-b text-center text-amber-700">Tunggu AM/DBM</th>
-          <th class="p-2 border-b text-center font-bold">Total Blm Approve</th>
-          <th class="p-2 border-b text-right">Nilai Rp (Blm Approve)</th>
-        </tr>`;
-
-      let totToko = 0, totOK = 0, totBlmAS = 0, totTungguAM = 0, totBlm = 0, totRp = 0;
-      const bodyHtml = resumeRows.map((r, i) => {
-        totToko += r.totalToko;
-        totOK += r.sudahOK;
-        totBlmAS += r.blmAS;
-        totTungguAM += r.tungguAMDBM;
-        totBlm += r.totalBlm;
-        totRp += r.rpBlm;
-        return `
-          <tr class="hover:bg-slate-50">
-            <td class="p-2 text-center">${i + 1}</td>
-            <td class="p-2">${r.cabang}</td>
-            <td class="p-2 font-medium">${r.namaAM}</td>
-            <td class="p-2">${r.namaAS}</td>
-            <td class="p-2 text-center">${r.totalToko}</td>
-            <td class="p-2 text-center text-emerald-700 font-semibold">${r.sudahOK}</td>
-            <td class="p-2 text-center ${r.blmAS > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${r.blmAS}</td>
-            <td class="p-2 text-center ${r.tungguAMDBM > 0 ? 'text-amber-600 font-bold' : 'text-slate-400'}">${r.tungguAMDBM}</td>
-            <td class="p-2 text-center font-bold ${r.totalBlm > 0 ? 'text-slate-900' : 'text-slate-400'}">${r.totalBlm}</td>
-            <td class="p-2 text-right">${r.rpBlm.toLocaleString('id-ID')}</td>
-          </tr>`;
-      }).join('');
-
-      const footerRow = resumeRows.length ? `
-        <tr class="bg-blue-50 font-bold text-slate-900 border-t-2 border-blue-200">
-          <td colspan="4" class="p-2.5 text-center">GRAND TOTAL</td>
-          <td class="p-2.5 text-center">${totToko}</td>
-          <td class="p-2.5 text-center text-emerald-700">${totOK}</td>
-          <td class="p-2.5 text-center text-red-700">${totBlmAS}</td>
-          <td class="p-2.5 text-center text-amber-700">${totTungguAM}</td>
-          <td class="p-2.5 text-center">${totBlm}</td>
-          <td class="p-2.5 text-right">${totRp.toLocaleString('id-ID')}</td>
-        </tr>` : '';
-
-      tbody.innerHTML = bodyHtml + footerRow;
-      return;
-    }
-
-    const rows = type === 'AS' ? blmAsRows : blmAmDbmRows;
-    thead.innerHTML = `
-      <tr>
-        <th class="p-2 border-b">NO</th>
-        <th class="p-2 border-b">CABANG</th>
-        <th class="p-2 border-b">Nama AM</th>
-        <th class="p-2 border-b">Nama AS</th>
-        <th class="p-2 border-b">Kode</th>
-        <th class="p-2 border-b">Toko</th>
-        <th class="p-2 border-b text-right">Qty</th>
-        <th class="p-2 border-b text-right">Nilai Rp</th>
-        <th class="p-2 border-b text-center">AS</th>
-        <th class="p-2 border-b text-center">AM</th>
-        <th class="p-2 border-b text-center">DBM</th>
-      </tr>`;
-
-    tbody.innerHTML = rows.map((r, i) => `
-      <tr class="hover:bg-slate-50">
-        <td class="p-2">${i + 1}</td>
-        <td class="p-2">${r.cabang}</td>
-        <td class="p-2 font-medium">${r.namaAM}</td>
-        <td class="p-2">${r.namaAS}</td>
-        <td class="p-2 font-mono font-semibold text-blue-700">${r.kode}</td>
-        <td class="p-2">${r.toko}</td>
-        <td class="p-2 text-right">${r.qty.toLocaleString('id-ID')}</td>
-        <td class="p-2 text-right">${r.rp.toLocaleString('id-ID')}</td>
-        <td class="p-2 text-center font-bold ${r.appAS === 'OK' ? 'text-emerald-600' : 'text-red-600'}">${r.appAS}</td>
-        <td class="p-2 text-center font-bold ${r.appAM === 'OK' ? 'text-emerald-600' : 'text-red-600'}">${r.appAM}</td>
-        <td class="p-2 text-center font-bold ${r.appDBM === 'OK' ? 'text-emerald-600' : 'text-red-600'}">${r.appDBM}</td>
-      </tr>
-    `).join('');
-  }
-
-  // Export Excel 3 Sheet: RESUME PER AM AS + BLM APPROVE AM DAN DBM + BLM APPROVE AS
-  function exportExcel() {
-    const branchTitle = document.getElementById('branchTitleInput').value || 'CAB LEBAK';
-    const wb = XLSX.utils.book_new();
-
-    // Sheet 1: RESUME PER AM AS
-    const resumeAoa = [
-      ['RESUME APPROVAL RRAK PER AM & AS'],
-      [branchTitle],
-      ['NO', 'CABANG', 'Nama AM', 'Nama AS', 'Total Toko', 'Sudah OK', 'Blm Approve AS', 'Tunggu Approve AM/DBM', 'Total Blm Approve', 'Nilai Rp (Blm Approve)']
-    ];
-    let totToko = 0, totOK = 0, totBlmAS = 0, totTungguAM = 0, totBlm = 0, totRp = 0;
-    resumeRows.forEach((r, i) => {
-      totToko += r.totalToko;
-      totOK += r.sudahOK;
-      totBlmAS += r.blmAS;
-      totTungguAM += r.tungguAMDBM;
-      totBlm += r.totalBlm;
-      totRp += r.rpBlm;
-      resumeAoa.push([i + 1, r.cabang, r.namaAM, r.namaAS, r.totalToko, r.sudahOK, r.blmAS, r.tungguAMDBM, r.totalBlm, r.rpBlm]);
-    });
-    resumeAoa.push(['', '', 'GRAND TOTAL', '', totToko, totOK, totBlmAS, totTungguAM, totBlm, totRp]);
-
-    const wsResume = XLSX.utils.aoa_to_sheet(resumeAoa);
-    wsResume['!cols'] = [
-      { wch: 5 }, { wch: 9 }, { wch: 24 }, { wch: 24 },
-      { wch: 12 }, { wch: 11 }, { wch: 15 }, { wch: 22 }, { wch: 17 }, { wch: 22 }
-    ];
-    XLSX.utils.book_append_sheet(wb, wsResume, 'RESUME PER AM AS');
-
-    // Sheet 2 & 3: Detail
-    const makeDetailSheet = (rows) => {
-      const aoa = [
-        ['REKAP ALL BLM APPROVAL RRAK'],
-        [branchTitle],
-        ['NO', 'CABANG', 'Nama AM', 'Nama AS', 'Kode', 'Toko', 'Total Nilai Qty Proposal RRAK', 'Total Nilai Rp Proposal RRAK', 'APPROVE AS', 'APPROVE AM', 'APPROVE DBM']
-      ];
-      rows.forEach((r, i) => {
-        aoa.push([i + 1, r.cabang, r.namaAM, r.namaAS, r.kode, r.toko, r.qty, r.rp, r.appAS, r.appAM, r.appDBM]);
-      });
-      const ws = XLSX.utils.aoa_to_sheet(aoa);
-      ws['!cols'] = [
-        { wch: 5 }, { wch: 8 }, { wch: 24 }, { wch: 24 }, { wch: 8 }, { wch: 30 },
-        { wch: 14 }, { wch: 18 }, { wch: 11 }, { wch: 11 }, { wch: 12 }
-      ];
-      return ws;
+  function switchModule(modId) {
+    activeModule = modId;
+    const styles = {
+      modApproval: 'bg-blue-600 text-white shadow',
+      modAbsensi: 'bg-indigo-600 text-white shadow',
+      modKurset: 'bg-rose-600 text-white shadow',
+      modSettings: 'bg-slate-700 text-white shadow'
     };
-
-    XLSX.utils.book_append_sheet(wb, makeDetailSheet(blmAmDbmRows), 'BLM APPROVE AM DAN DBM');
-    XLSX.utils.book_append_sheet(wb, makeDetailSheet(blmAsRows), 'BLM APPROVE AS');
-
-    const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `REKAP_RRAK_APPROVAL_${branchTitle.replace(/\s+/g, '_')}_${dateStr}.xlsx`);
-    showToast('✅ File Excel (3 Sheet) berhasil didownload!');
+    ['modApproval','modAbsensi','modKurset','modSettings'].forEach(m => {
+      document.getElementById(m).classList.toggle('hidden', m !== modId);
+      const nav = document.getElementById('nav-' + m);
+      nav.className = m === modId
+        ? `px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5 ${styles[m]} ${m === 'modSettings' ? 'ml-auto' : ''}`
+        : `px-4 py-2 rounded-lg font-bold whitespace-nowrap transition flex items-center gap-1.5 text-slate-300 hover:bg-slate-800 ${m === 'modSettings' ? 'ml-auto' : ''}`;
+    });
+    if (modId === 'modAbsensi') loadAbsensiFromSheets();
+    if (modId === 'modSettings') renderContactsTable();
   }
 
-  // Google Sheets Sync (NIK-keyed)
-  function saveGasUrl() {
-    const url = document.getElementById('gasUrlInput').value.trim();
-    localStorage.setItem('rrak_gas_url', url || DEFAULT_GAS_URL);
-    loadContactsFromSheets();
+  function switchSubTab(group, targetId) {
+    const sets = {
+      app: { ids: ['appTabAS','appTabAM','appTabGrup','appTabTabel'], color: 'text-blue-700' },
+      abs: { ids: ['absTabCheck','absTabBelum','absTabGrup'], color: 'text-indigo-700' },
+      kur: { ids: ['kurTabAS','kurTabAM','kurTabGrup'], color: 'text-rose-700' }
+    };
+    const cfg = sets[group];
+    cfg.ids.forEach(id => {
+      document.getElementById(id).classList.toggle('hidden', id !== targetId);
+      const btn = document.getElementById('sub-' + id);
+      btn.className = id === targetId
+        ? `px-4 py-3 whitespace-nowrap ${cfg.color} subtab-active`
+        : 'px-4 py-3 whitespace-nowrap text-slate-500 hover:text-slate-800';
+    });
   }
 
-  function saveBranchConfig() {
-    localStorage.setItem('rrak_branch_map', document.getElementById('branchMapInput').value.trim());
-    localStorage.setItem('rrak_branch_title', document.getElementById('branchTitleInput').value.trim());
-    showToast('✅ Pengaturan cabang disimpan.');
-    if (allRows.length) processRecap();
+  // =========================================================================
+  // UNIFIED CONTACTS (GOOGLE SHEETS)
+  // =========================================================================
+  function rebuildContactIndexes(list) {
+    contactsList = list;
+    contactByNik = {};
+    contactByIni = {};
+    list.forEach(c => {
+      if (c.nik) contactByNik[c.nik] = c;
+      if (c.inisial) contactByIni[c.inisial.toUpperCase()] = c;
+    });
+    localStorage.setItem('rrak_contacts_v3', JSON.stringify(list));
   }
 
-  async function loadContactsFromSheets() {
-    const url = getGasUrl();
-    if (!url) return;
-    const statusEl = document.getElementById('gasStatus');
-    statusEl.textContent = '⏳ Menarik data kontak (NIK) dari Google Sheets...';
+  function ensureContact(nik, nama, jabatan, inisial) {
+    const cleanNik = String(nik || '').trim();
+    const cleanIni = String(inisial || '').trim().toUpperCase();
+    if (cleanNik && !contactByNik[cleanNik]) {
+      const obj = { id: 'c_' + Math.random().toString(36).slice(2,8), nik: cleanNik, nama: nama || '', jabatan: jabatan || 'AS', wa: '', inisial: cleanIni, cabang: activeBranch };
+      contactsList.push(obj);
+      contactByNik[cleanNik] = obj;
+    } else if (!cleanNik && cleanIni && !contactByIni[cleanIni]) {
+      const obj = { id: 'c_' + Math.random().toString(36).slice(2,8), nik: '', nama: nama || '', jabatan: jabatan || 'AS', wa: '', inisial: cleanIni, cabang: activeBranch };
+      contactsList.push(obj);
+      contactByIni[cleanIni] = obj;
+    }
+  }
+
+  async function syncContactsFromSheets(notify) {
+    const dot = document.getElementById('syncDot');
+    const txt = document.getElementById('syncText');
+    const setSt = document.getElementById('setGasStatus');
+    dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+    txt.textContent = 'Syncing...';
     try {
-      const res = await fetch(url);
+      const res = await fetch(getGasUrl());
       const json = await res.json();
       if (json.status === 'ok' && Array.isArray(json.data)) {
-        json.data.forEach(c => {
-          if (c.nik) {
-            contactsMap[c.nik] = {
-              nama: c.nama || contactsMap[c.nik]?.nama || '',
-              jabatan: c.jabatan || 'AS',
-              wa: c.wa || ''
-            };
-          }
-        });
-        localStorage.setItem('rrak_contacts_nik_cache', JSON.stringify(contactsMap));
-        statusEl.textContent = `✅ Berhasil sync ${json.data.length} kontak (NIK) dari Google Sheets.`;
+        const merged = json.data.map((c, idx) => ({
+          id: 'gs_' + idx + '_' + (c.nik || c.inisial),
+          nik: String(c.nik || '').trim(),
+          nama: String(c.nama || '').trim().toUpperCase(),
+          jabatan: String(c.jabatan || 'AS').trim().toUpperCase(),
+          wa: String(c.wa || '').trim(),
+          inisial: String(c.inisial || '').trim().toUpperCase(),
+          cabang: String(c.cabang || '').trim().toUpperCase()
+        }));
+        rebuildContactIndexes(merged);
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        txt.textContent = `${merged.length} Kontak`;
+        setSt.textContent = `✅ Tersinkron: ${merged.length} kontak dari Google Sheets.`;
+        if (notify) showToast(`✅ Berhasil sync ${merged.length} kontak dari Sheets!`);
         renderContactsTable();
-        if (allRows.length) { renderAS(); renderAM(); }
+        if (appAll.length) { renderAppAS(); renderAppAM(); }
+        if (absStores.length) renderAbsBelum();
+        if (kurFiltered.length) { renderKurAS(); renderKurAM(); }
       } else {
-        statusEl.textContent = '❌ Format respon Google Sheets tidak sesuai.';
+        throw new Error('Format respon tidak valid');
       }
-    } catch (err) {
-      statusEl.textContent = '❌ Gagal terhubung ke Google Sheets. Cek URL & izin deployment (Anyone).';
+    } catch (e) {
+      dot.className = 'w-2 h-2 rounded-full bg-red-500';
+      txt.textContent = 'Offline';
+      setSt.textContent = '❌ Gagal terhubung ke Google Sheets. Cek URL & deployment (Anyone).';
     }
   }
 
-  async function saveContact(nik) {
-    const safeKey = encodeURIComponent(nik);
-    const waVal = formatWA(document.getElementById('wa_' + safeKey).value);
-    const jabVal = document.getElementById('jab_' + safeKey).value;
-    const namaVal = contactsMap[nik]?.nama || '';
+  function saveGasUrl() {
+    localStorage.setItem('rrak_gas_url', document.getElementById('gasUrlInput').value.trim() || DEFAULT_GAS_URL);
+    syncContactsFromSheets(true);
+  }
 
-    contactsMap[nik] = { nama: namaVal, jabatan: jabVal, wa: waVal };
-    localStorage.setItem('rrak_contacts_nik_cache', JSON.stringify(contactsMap));
-    if (allRows.length) { renderAS(); renderAM(); }
+  function saveBranchMap() {
+    localStorage.setItem('rrak_branch_map', document.getElementById('branchMapInput').value.trim() || 'G157:LBK');
+    showToast('✅ Mapping kode cabang disimpan.');
+  }
 
-    const url = getGasUrl();
-    if (!url) {
-      showToast('✅ Tersimpan di browser (URL Google Sheets belum diisi).');
-      return;
-    }
+  function parseBranchMap() {
+    const raw = localStorage.getItem('rrak_branch_map') || 'G157:LBK';
+    const map = {};
+    raw.split(',').forEach(p => {
+      const [k, v] = p.split(':').map(s => (s || '').trim().toUpperCase());
+      if (k && v) map[k] = v;
+    });
+    return map;
+  }
 
-    showToast('⏳ Menyimpan ke Google Sheets...');
+  function addNewContactRow() {
+    contactsList.unshift({ id: 'new_' + Date.now(), nik: '', nama: '', jabatan: 'AS', wa: '', inisial: '', cabang: activeBranch });
+    renderContactsTable();
+  }
+
+  async function saveContactRow(id) {
+    const nik = document.getElementById('c_nik_' + id).value.trim();
+    const nama = document.getElementById('c_nama_' + id).value.trim().toUpperCase();
+    const jabatan = document.getElementById('c_jab_' + id).value;
+    const inisial = document.getElementById('c_ini_' + id).value.trim().toUpperCase();
+    const cabang = document.getElementById('c_cab_' + id).value;
+    const wa = formatWA(document.getElementById('c_wa_' + id).value);
+
+    if (!nik && !inisial) { alert('Isi minimal NIK atau Inisial 3 huruf.'); return; }
+
+    const idx = contactsList.findIndex(c => c.id === id);
+    if (idx > -1) contactsList[idx] = { id, nik, nama, jabatan, wa, inisial, cabang };
+    rebuildContactIndexes(contactsList);
+
+    showToast('⏳ Menyimpan kontak ke Google Sheets...');
     try {
-      const res = await fetch(url, {
+      const res = await fetch(getGasUrl(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'upsert', nik, nama: namaVal, jabatan: jabVal, wa: waVal })
+        body: JSON.stringify({ action: 'upsert_contact', nik, nama, jabatan, wa, inisial, cabang })
       });
       const json = await res.json();
-      if (json.status === 'ok') showToast(`✅ Kontak NIK ${nik} tersimpan di Google Sheets!`);
-      else showToast('⚠️ Gagal simpan ke Sheets: ' + json.message);
+      if (json.status === 'ok') {
+        showToast(`✅ Kontak ${nama || nik || inisial} tersimpan di Sheets!`);
+        if (appAll.length) { renderAppAS(); renderAppAM(); }
+        if (absStores.length) renderAbsBelum();
+        if (kurFiltered.length) { renderKurAS(); renderKurAM(); }
+      } else showToast('⚠️ ' + json.message);
     } catch (e) {
-      showToast('⚠️ Tersimpan lokal, tapi gagal kirim ke Sheets.');
+      showToast('⚠️ Tersimpan lokal, gagal kirim ke Sheets.');
     }
   }
 
   function renderContactsTable() {
-    const q = (document.getElementById('searchContact')?.value || '').toUpperCase();
-    const niks = Object.keys(contactsMap)
-      .filter(nik => nik.toUpperCase().includes(q) || (contactsMap[nik]?.nama || '').includes(q))
-      .sort((a, b) => (contactsMap[a]?.nama || a).localeCompare(contactsMap[b]?.nama || b));
-
-    const tbody = document.getElementById('contactsTableBody');
-    if (!niks.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-center text-slate-400">Upload CSV atau Sync Google Sheets untuk memunculkan daftar PIC.</td></tr>';
+    const q = (document.getElementById('searchKontak')?.value || '').toUpperCase();
+    const filtered = contactsList.filter(c =>
+      !q || (c.nik||'').includes(q) || (c.nama||'').includes(q) || (c.inisial||'').includes(q) || (c.cabang||'').includes(q)
+    );
+    const tbody = document.getElementById('contactsBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="p-4 text-center text-slate-400">Belum ada kontak. Klik "+ Tambah Kontak" atau upload CSV/Excel.</td></tr>';
       return;
     }
-    tbody.innerHTML = niks.map(nik => {
-      const c = contactsMap[nik];
-      const safeKey = encodeURIComponent(nik);
+    tbody.innerHTML = filtered.slice(0, 200).map(c => `
+      <tr class="hover:bg-slate-50">
+        <td class="p-1.5"><input id="c_nik_${c.id}" value="${c.nik||''}" placeholder="NIK" class="border border-slate-300 rounded px-2 py-1 text-xs font-mono w-28" /></td>
+        <td class="p-1.5"><input id="c_nama_${c.id}" value="${c.nama||''}" placeholder="Nama PIC" class="border border-slate-300 rounded px-2 py-1 text-xs w-40" /></td>
+        <td class="p-1.5">
+          <select id="c_jab_${c.id}" class="border border-slate-300 rounded px-1.5 py-1 text-xs bg-white">
+            <option value="AS" ${c.jabatan==='AS'?'selected':''}>AS</option>
+            <option value="AM" ${c.jabatan==='AM'?'selected':''}>AM</option>
+            <option value="DBM" ${c.jabatan==='DBM'?'selected':''}>DBM</option>
+          </select>
+        </td>
+        <td class="p-1.5"><input id="c_ini_${c.id}" value="${c.inisial||''}" placeholder="SFI" maxlength="5" class="border border-slate-300 rounded px-2 py-1 text-xs font-mono uppercase w-16" /></td>
+        <td class="p-1.5">
+          <select id="c_cab_${c.id}" class="border border-slate-300 rounded px-1.5 py-1 text-xs bg-white">
+            <option value="">-</option>
+            <option value="LBK" ${c.cabang==='LBK'?'selected':''}>LBK</option>
+            <option value="TGR" ${c.cabang==='TGR'?'selected':''}>TGR</option>
+            <option value="PRG" ${c.cabang==='PRG'?'selected':''}>PRG</option>
+          </select>
+        </td>
+        <td class="p-1.5"><input id="c_wa_${c.id}" value="${c.wa||''}" placeholder="0812xxx" class="border border-slate-300 rounded px-2 py-1 text-xs w-32" /></td>
+        <td class="p-1.5 text-center">
+          <button onclick="saveContactRow('${c.id}')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1 rounded">Simpan</button>
+        </td>
+      </tr>`).join('');
+  }
+
+  // =========================================================================
+  // CSV PARSER HELPER (SHARED BY MODULE 1 & MODULE 2)
+  // =========================================================================
+  function splitNikNama(str) {
+    if (!str) return { nik: '', nama: '' };
+    const i = str.indexOf('-');
+    if (i === -1) return { nik: str.trim(), nama: str.trim().toUpperCase() };
+    return { nik: str.slice(0, i).trim(), nama: str.slice(i + 1).trim().toUpperCase() };
+  }
+  function splitToko(str) {
+    if (!str) return { kode: '', toko: '' };
+    const i = str.indexOf('-');
+    if (i === -1) return { kode: str.trim().toUpperCase(), toko: '' };
+    return { kode: str.slice(0, i).trim().toUpperCase(), toko: str.slice(i + 1).trim().toUpperCase() };
+  }
+
+  async function parseMultiRrakCsv(files) {
+    const bMap = parseBranchMap();
+    const seen = new Set();
+    const rows = [];
+    for (const file of files) {
+      const text = await file.text();
+      const lines = text.replace(/^\uFEFF/, '').replace(/\x1a/g, '').split(/\r?\n/);
+      if (lines.length < 2) continue;
+      const h = lines[0].split('|').map(x => x.trim().toLowerCase());
+      const iCab = h.findIndex(x => x.includes('kode cabang'));
+      const iAM = h.findIndex(x => x.includes('nama am'));
+      const iAS = h.findIndex(x => x.includes('nama as'));
+      const iTok = h.findIndex(x => x.includes('kode-nama toko'));
+      const iQty = h.findIndex(x => x.includes('qty'));
+      const iRp = h.findIndex(x => x.includes('rp'));
+      const iAppAS = h.findIndex(x => x.includes('approval as'));
+      const iAppAM = h.findIndex(x => x.includes('approval am'));
+      const iAppDBM = h.findIndex(x => x.includes('branch mgr') || x.includes('dbm'));
+
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        const c = line.split('|').map(x => x.trim());
+        if (c.length < 4) continue;
+        const { kode, toko } = splitToko(c[iTok]);
+        if (!kode) continue;
+        const rawCab = (c[iCab] || '').toUpperCase();
+        const cabang = bMap[rawCab] || activeBranch;
+        const key = `${cabang}_${kode}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const am = splitNikNama(c[iAM]);
+        const as = splitNikNama(c[iAS]);
+        rows.push({
+          cabang, nikAM: am.nik, namaAM: am.nama, nikAS: as.nik, namaAS: as.nama, kode, toko,
+          qty: Number(String(c[iQty] || '0').replace(/[^0-9.-]/g, '')) || 0,
+          rp: Number(String(c[iRp] || '0').replace(/[^0-9.-]/g, '')) || 0,
+          appAS: (c[iAppAS] || '').toUpperCase(),
+          appAM: (c[iAppAM] || '').toUpperCase(),
+          appDBM: (c[iAppDBM] || '').toUpperCase()
+        });
+        ensureContact(as.nik, as.nama, 'AS', '');
+        ensureContact(am.nik, am.nama, 'AM', '');
+      }
+    }
+    return rows;
+  }
+
+  // =========================================================================
+  // MODULE 1: APPROVAL RRAK
+  // =========================================================================
+  document.getElementById('appCsvInput').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    appAll = await parseMultiRrakCsv(files);
+
+    appBlmAmDbm = appAll.filter(r => r.appAS !== 'OK' || r.appAM !== 'OK' || r.appDBM !== 'OK')
+      .sort((a,b) => (a.appAS==='NOK'?0:1)-(b.appAS==='NOK'?0:1) || a.namaAM.localeCompare(b.namaAM) || a.namaAS.localeCompare(b.namaAS) || a.kode.localeCompare(b.kode));
+    appBlmAs = appAll.filter(r => r.appAS !== 'OK')
+      .sort((a,b) => a.namaAM.localeCompare(b.namaAM) || a.namaAS.localeCompare(b.namaAS) || a.kode.localeCompare(b.kode));
+
+    // Build Resume
+    const rMap = {};
+    appAll.forEach(r => {
+      const k = `${r.cabang}|${r.nikAM}|${r.nikAS}`;
+      if (!rMap[k]) rMap[k] = { cabang: r.cabang, namaAM: r.namaAM, namaAS: r.namaAS, total:0, ok:0, blmAS:0, tungguAM:0, totalBlm:0, rpBlm:0 };
+      const it = rMap[k];
+      it.total++;
+      if (r.appAS==='OK' && r.appAM==='OK' && r.appDBM==='OK') it.ok++;
+      else { it.totalBlm++; it.rpBlm += r.rp; if (r.appAS!=='OK') it.blmAS++; else it.tungguAM++; }
+    });
+    appResume = Object.values(rMap).sort((a,b) => a.namaAM.localeCompare(b.namaAM) || a.namaAS.localeCompare(b.namaAS));
+
+    document.getElementById('appFileStatus').textContent = `✅ Berhasil membaca ${files.length} file CSV (${appAll.length} toko unik).`;
+    document.getElementById('appStatTotal').textContent = appAll.length;
+    document.getElementById('appStatAS').textContent = appBlmAs.length;
+    document.getElementById('appStatAM').textContent = appBlmAmDbm.length;
+    document.getElementById('appStatOK').textContent = appAll.length - appBlmAmDbm.length;
+    document.getElementById('appStats').classList.remove('hidden');
+    document.getElementById('appBridgeBox').classList.toggle('hidden', appAll.length === 0);
+    document.getElementById('bridgeStoreCount').textContent = appAll.length;
+    document.getElementById('btnAppExport').disabled = appAll.length === 0;
+
+    renderAppAS(); renderAppAM(); renderAppGrup(); renderAppTable('RESUME');
+  });
+
+  function resetApproval() {
+    appAll=[]; appBlmAmDbm=[]; appBlmAs=[]; appResume=[];
+    document.getElementById('appCsvInput').value = '';
+    document.getElementById('appFileStatus').textContent = 'Data direset.';
+    document.getElementById('appStats').classList.add('hidden');
+    document.getElementById('appBridgeBox').classList.add('hidden');
+    document.getElementById('btnAppExport').disabled = true;
+    document.getElementById('appListAS').innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Belum ada data.</div>';
+    document.getElementById('appListAM').innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Belum ada data.</div>';
+    document.getElementById('appGrupPreview').value = '';
+    document.getElementById('appBadgeAS').textContent = '0';
+    document.getElementById('appBadgeAM').textContent = '0';
+  }
+
+  async function lockFromApprovalToAbsensi() {
+    if (!appAll.length) return;
+    const bulan = document.getElementById('bridgeBulanInput').value;
+    const cabang = activeBranch;
+    if (!confirm(`Kunci ${appAll.length} toko ini sebagai Master Absensi PTJ Cabang ${cabang} bulan ${bulan}?\nSetelah dikunci, data bulan ini tidak bisa ditimpa.`)) return;
+
+    const btn = document.getElementById('btnBridgeLock');
+    btn.disabled = true; btn.textContent = '⏳ Menyimpan...';
+    try {
+      const res = await fetch(getGasUrl(), {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'init_absensi_master', bulan, cabang, rows: appAll })
+      });
+      const json = await res.json();
+      if (json.status === 'ok') {
+        showToast(`✅ ${json.count} toko dikunci ke Absensi PTJ (${cabang} ${bulan})!`);
+        document.getElementById('absBulanInput').value = bulan;
+        switchModule('modAbsensi');
+      } else {
+        alert(json.message);
+      }
+    } catch (e) { alert('Gagal terhubung ke Google Sheets.'); }
+    finally { btn.disabled = false; btn.textContent = '🔒 Kunci ke Master Absensi PTJ'; }
+  }
+
+  function buildAppWAText(role, nama, items) {
+    const bName = getBranchObj().name;
+    let txt = `${getGreeting()} Pak/Bu *${nama}*,\n`;
+    if (role === 'AS') {
+      txt += `Mohon bantuannya untuk segera melakukan *Approval RRAK (Level AS)* ${bName}.\n\n`;
+      txt += `📊 *Total Belum Approve:* ${items.length} Toko\n📋 *Daftar Toko:*\n`;
+      items.forEach((r, i) => { txt += `${i+1}. \`${r.kode}\` - ${r.toko}\n`; });
+    } else {
+      const siap = items.filter(r => r.appAS === 'OK');
+      const blm = items.filter(r => r.appAS !== 'OK');
+      txt += `Mohon bantuannya untuk follow up & *Approval RRAK (Level AM)* ${bName}.\n\n📊 *Total Belum Approve AM:* ${items.length} Toko\n`;
+      if (siap.length) {
+        txt += `\n✅ *Siap Approve AM (${siap.length} Toko):*\n`;
+        siap.forEach((r,i) => { txt += `${i+1}. \`${r.kode}\` - ${r.toko} _(AS: ${r.namaAS})_\n`; });
+      }
+      if (blm.length) {
+        txt += `\n⏳ *Belum Approve AS (${blm.length} Toko):*\n`;
+        blm.forEach((r,i) => { txt += `${i+1}. \`${r.kode}\` - ${r.toko} _(AS: ${r.namaAS})_\n`; });
+      }
+    }
+    return txt + `\nTerima kasih atas kerjasamanya 🙏`;
+  }
+
+  function renderAppAS() {
+    const grouped = groupBy(appBlmAs, 'nikAS');
+    let niks = Object.keys(grouped);
+    document.getElementById('appBadgeAS').textContent = niks.length;
+
+    const q = (document.getElementById('appSearchAS').value || '').toUpperCase();
+    const sortMode = document.getElementById('appSortAS').value;
+    const hideSent = document.getElementById('appHideSentAS').checked;
+
+    niks = niks.filter(n => {
+      const nama = grouped[n][0]?.namaAS || '';
+      if (q && !n.includes(q) && !nama.includes(q)) return false;
+      if (hideSent && sentMap['APP_AS_' + n]) return false;
+      return true;
+    });
+    niks.sort((a,b) => sortMode === 'COUNT'
+      ? grouped[b].length - grouped[a].length
+      : (grouped[a][0]?.namaAS||'').localeCompare(grouped[b][0]?.namaAS||''));
+
+    const box = document.getElementById('appListAS');
+    if (!niks.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada data untuk ditampilkan. 🎉</div>'; return; }
+
+    box.innerHTML = niks.map(nik => {
+      const items = grouped[nik];
+      const nama = items[0].namaAS;
+      const wa = formatWA(contactByNik[nik]?.wa);
+      const sent = !!sentMap['APP_AS_' + nik];
+      const enc = encodeURIComponent(nik);
       return `
-        <tr>
-          <td class="p-2 font-mono font-semibold text-blue-700">${nik}</td>
-          <td class="p-2 font-semibold text-slate-800">${c.nama || '-'}</td>
-          <td class="p-2">
-            <select id="jab_${safeKey}" class="border border-slate-300 rounded px-2 py-1 text-xs bg-white">
-              <option value="AS" ${c.jabatan === 'AS' ? 'selected' : ''}>AS</option>
-              <option value="AM" ${c.jabatan === 'AM' ? 'selected' : ''}>AM</option>
-              <option value="DBM" ${c.jabatan === 'DBM' ? 'selected' : ''}>DBM</option>
-            </select>
-          </td>
-          <td class="p-2">
-            <input type="text" id="wa_${safeKey}" value="${c.wa || ''}" placeholder="0812xxxxxxxx"
-              class="border border-slate-300 rounded px-2.5 py-1 text-xs w-44" />
-          </td>
-          <td class="p-2 text-center">
-            <button onclick="saveContact(decodeURIComponent('${safeKey}'))"
-              class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1 rounded">
-              Simpan
-            </button>
-          </td>
-        </tr>`;
+      <div class="border ${sent?'border-emerald-300 bg-emerald-50/40':'border-slate-200 bg-white'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5"><h4 class="font-bold text-sm">${nama}</h4><span class="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded">${nik}</span></div>
+              <p class="text-[11px] text-slate-500">AM: ${items[0].namaAM} • WA: ${wa ? '+'+wa : '<span class="text-red-500 font-bold">Kosong</span>'}</p>
+            </div>
+            <span class="bg-red-100 text-red-700 text-xs font-extrabold px-2.5 py-1 rounded-full">${items.length} Toko</span>
+          </div>
+          <div class="mt-2.5 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2 text-xs space-y-1 border border-slate-100">
+            ${items.map((r,i)=>`<div class="truncate"><span class="text-slate-400">${i+1}.</span> <span class="font-mono font-bold text-blue-700">${r.kode}</span> ${r.toko}</div>`).join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+          <button onclick="sendAppWA('AS', decodeURIComponent('${enc}'))" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">💬 Kirim WA</button>
+          <button onclick="copyAppWA('AS', decodeURIComponent('${enc}'))" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg">📋</button>
+          <button onclick="genAppPicImg('AS', decodeURIComponent('${enc}'), 'copy')" class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-bold px-2.5 py-2 rounded-lg">📸 Foto</button>
+          <button onclick="genAppPicImg('AS', decodeURIComponent('${enc}'), 'download')" class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold px-2.5 py-2 rounded-lg">⬇️ PNG</button>
+        </div>
+      </div>`;
     }).join('');
   }
 
-  function switchTab(id) {
-    ['tabAS', 'tabAM', 'tabGrup', 'tabTabel', 'tabSetting'].forEach(t => {
-      document.getElementById(t).classList.add('hidden');
-      const btn = document.getElementById('btn-' + t);
-      btn.classList.remove('tab-active');
-      btn.classList.add('text-slate-600');
+  function renderAppAM() {
+    const onlyOk = document.getElementById('appOnlyAsOk').checked;
+    const hideSent = document.getElementById('appHideSentAM').checked;
+    const src = onlyOk ? appBlmAmDbm.filter(r => r.appAS==='OK' && r.appAM!=='OK') : appBlmAmDbm.filter(r => r.appAM!=='OK');
+    const grouped = groupBy(src, 'nikAM');
+    let niks = Object.keys(grouped).filter(n => !hideSent || !sentMap['APP_AM_' + n])
+      .sort((a,b) => grouped[b].length - grouped[a].length);
+    document.getElementById('appBadgeAM').textContent = Object.keys(grouped).length;
+
+    const box = document.getElementById('appListAM');
+    if (!niks.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada data untuk ditampilkan. 🎉</div>'; return; }
+
+    box.innerHTML = niks.map(nik => {
+      const items = grouped[nik];
+      const nama = items[0].namaAM;
+      const siap = items.filter(r => r.appAS==='OK').length;
+      const wa = formatWA(contactByNik[nik]?.wa);
+      const sent = !!sentMap['APP_AM_' + nik];
+      const enc = encodeURIComponent(nik);
+      return `
+      <div class="border ${sent?'border-emerald-300 bg-emerald-50/40':'border-slate-200 bg-white'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5"><h4 class="font-bold text-sm">${nama}</h4><span class="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded">${nik}</span></div>
+              <p class="text-[11px] text-slate-500">WA: ${wa ? '+'+wa : '<span class="text-red-500 font-bold">Kosong</span>'}</p>
+            </div>
+            <div class="text-right">
+              <span class="bg-amber-100 text-amber-800 text-xs font-extrabold px-2.5 py-1 rounded-full">${items.length} Toko</span>
+              <div class="text-[10px] text-slate-500 mt-0.5">Siap AM: <b>${siap}</b> | Blm AS: <b>${items.length-siap}</b></div>
+            </div>
+          </div>
+          <div class="mt-2.5 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2 text-xs space-y-1 border border-slate-100">
+            ${items.map((r,i)=>`<div class="flex justify-between gap-1"><span class="truncate">${i+1}. <b class="font-mono text-blue-700">${r.kode}</b> ${r.toko}</span><span class="text-[10px] px-1 rounded ${r.appAS==='OK'?'bg-emerald-100 text-emerald-700':'bg-red-100 text-red-700'}">AS:${r.appAS}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">
+          <button onclick="sendAppWA('AM', decodeURIComponent('${enc}'))" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">💬 Kirim WA</button>
+          <button onclick="copyAppWA('AM', decodeURIComponent('${enc}'))" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg">📋</button>
+          <button onclick="genAppPicImg('AM', decodeURIComponent('${enc}'), 'copy')" class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-bold px-2.5 py-2 rounded-lg">📸 Foto</button>
+          <button onclick="genAppPicImg('AM', decodeURIComponent('${enc}'), 'download')" class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold px-2.5 py-2 rounded-lg">⬇️ PNG</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function getAppPicItems(role, nik) {
+    if (role === 'AS') {
+      const items = appBlmAs.filter(r => r.nikAS === nik);
+      return { nama: items[0]?.namaAS || nik, items };
+    }
+    const onlyOk = document.getElementById('appOnlyAsOk').checked;
+    const items = appBlmAmDbm.filter(r => r.nikAM === nik && r.appAM !== 'OK' && (!onlyOk || r.appAS === 'OK'));
+    return { nama: items[0]?.namaAM || nik, items };
+  }
+
+  function sendAppWA(role, nik) {
+    const { nama, items } = getAppPicItems(role, nik);
+    const wa = formatWA(contactByNik[nik]?.wa);
+    if (!wa) {
+      alert(`Nomor WA ${nama} (NIK: ${nik}) belum diisi! Silakan isi di tab "Kontak & Pengaturan".`);
+      switchModule('modSettings');
+      document.getElementById('searchKontak').value = nik;
+      renderContactsTable();
+      return;
+    }
+    markSent(`APP_${role}_${nik}`);
+    role === 'AS' ? renderAppAS() : renderAppAM();
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(buildAppWAText(role, nama, items))}`, '_blank');
+  }
+
+  function copyAppWA(role, nik) {
+    const { nama, items } = getAppPicItems(role, nik);
+    navigator.clipboard.writeText(buildAppWAText(role, nama, items)).then(() => showToast(`✅ Teks ${nama} di-copy!`));
+  }
+
+  function renderAppGrup() {
+    if (!appAll.length) { document.getElementById('appGrupPreview').value = ''; return; }
+    const bName = getBranchObj().name;
+    const byAM = groupBy(appBlmAmDbm, 'nikAM');
+    let txt = `📢 *UPDATE OUTSTANDING APPROVAL RRAK — ${bName}*\n📅 ${formatDateID(TODAY_ISO)}\n━━━━━━━━━━━━━━━━━━\n`;
+    txt += `🔴 Belum Approve AS: *${appBlmAs.length} Toko*\n🟡 Belum Approve AM/DBM: *${appBlmAmDbm.length} Toko*\n━━━━━━━━━━━━━━━━━━\n\n`;
+    Object.keys(byAM).sort((a,b)=>(byAM[a][0].namaAM).localeCompare(byAM[b][0].namaAM)).forEach((amNik, i) => {
+      const list = byAM[amNik];
+      txt += `*${i+1}. AM: ${list[0].namaAM}* (Total: ${list.length} Toko)\n`;
+      const byAS = groupBy(list, 'nikAS');
+      Object.keys(byAS).sort((a,b)=>(byAS[a][0].namaAS).localeCompare(byAS[b][0].namaAS)).forEach(asNik => {
+        const sList = byAS[asNik];
+        const nok = sList.filter(r => r.appAS!=='OK').length;
+        const ok = sList.length - nok;
+        const det = [];
+        if (nok) det.push(`Blm AS: ${nok}`);
+        if (ok) det.push(`Tunggu AM: ${ok}`);
+        txt += `   • ${sList[0].namaAS}: *${sList.length} toko* (${det.join(', ')})\n`;
+      });
+      txt += `\n`;
     });
-    document.getElementById(id).classList.remove('hidden');
-    const activeBtn = document.getElementById('btn-' + id);
-    activeBtn.classList.add('tab-active');
-    activeBtn.classList.remove('text-slate-600');
+    document.getElementById('appGrupPreview').value = txt + `Mohon bantuan Bapak/Ibu AM & AS untuk segera approval. Terima kasih 🙏`;
+  }
+
+  function renderAppTable(type) {
+    const act = 'text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 text-white';
+    const idl = 'text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-200 text-slate-700';
+    document.getElementById('btnAppTblRes').className = type==='RESUME'?act:idl;
+    document.getElementById('btnAppTblAM').className = type==='AM_DBM'?act:idl;
+    document.getElementById('btnAppTblAS').className = type==='AS'?act:idl;
+    const th = document.getElementById('appTableHead'), tb = document.getElementById('appTableBody');
+    if (type === 'RESUME') {
+      th.innerHTML = '<tr><th class="p-2">NO</th><th class="p-2">CAB</th><th class="p-2">Nama AM</th><th class="p-2">Nama AS</th><th class="p-2 text-center">Total</th><th class="p-2 text-center">OK</th><th class="p-2 text-center text-red-700">Blm AS</th><th class="p-2 text-center text-amber-700">Tunggu AM</th><th class="p-2 text-center">Tot Blm</th><th class="p-2 text-right">Rp Blm</th></tr>';
+      let g = {t:0,o:0,ba:0,ta:0,tb:0,rp:0};
+      tb.innerHTML = appResume.map((r,i)=>{
+        g.t+=r.total; g.o+=r.ok; g.ba+=r.blmAS; g.ta+=r.tungguAM; g.tb+=r.totalBlm; g.rp+=r.rpBlm;
+        return `<tr class="hover:bg-slate-50"><td class="p-2">${i+1}</td><td class="p-2">${r.cabang}</td><td class="p-2 font-semibold">${r.namaAM}</td><td class="p-2">${r.namaAS}</td><td class="p-2 text-center">${r.total}</td><td class="p-2 text-center text-emerald-700">${r.ok}</td><td class="p-2 text-center text-red-600 font-bold">${r.blmAS}</td><td class="p-2 text-center text-amber-600 font-bold">${r.tungguAM}</td><td class="p-2 text-center font-bold">${r.totalBlm}</td><td class="p-2 text-right">${r.rpBlm.toLocaleString('id-ID')}</td></tr>`;
+      }).join('') + (appResume.length ? `<tr class="bg-blue-50 font-extrabold"><td colspan="4" class="p-2 text-center">GRAND TOTAL</td><td class="p-2 text-center">${g.t}</td><td class="p-2 text-center">${g.o}</td><td class="p-2 text-center text-red-700">${g.ba}</td><td class="p-2 text-center text-amber-700">${g.ta}</td><td class="p-2 text-center">${g.tb}</td><td class="p-2 text-right">${g.rp.toLocaleString('id-ID')}</td></tr>` : '');
+      return;
+    }
+    const rows = type==='AS' ? appBlmAs : appBlmAmDbm;
+    th.innerHTML = '<tr><th class="p-2">NO</th><th class="p-2">CAB</th><th class="p-2">Nama AM</th><th class="p-2">Nama AS</th><th class="p-2">Kode</th><th class="p-2">Toko</th><th class="p-2 text-right">Qty</th><th class="p-2 text-right">Rp</th><th class="p-2 text-center">AS</th><th class="p-2 text-center">AM</th><th class="p-2 text-center">DBM</th></tr>';
+    tb.innerHTML = rows.map((r,i)=>`<tr class="hover:bg-slate-50"><td class="p-2">${i+1}</td><td class="p-2">${r.cabang}</td><td class="p-2">${r.namaAM}</td><td class="p-2">${r.namaAS}</td><td class="p-2 font-mono font-bold text-blue-700">${r.kode}</td><td class="p-2">${r.toko}</td><td class="p-2 text-right">${r.qty.toLocaleString('id-ID')}</td><td class="p-2 text-right">${r.rp.toLocaleString('id-ID')}</td><td class="p-2 text-center font-bold ${r.appAS==='OK'?'text-emerald-600':'text-red-600'}">${r.appAS}</td><td class="p-2 text-center font-bold ${r.appAM==='OK'?'text-emerald-600':'text-red-600'}">${r.appAM}</td><td class="p-2 text-center font-bold ${r.appDBM==='OK'?'text-emerald-600':'text-red-600'}">${r.appDBM}</td></tr>`).join('');
+  }
+
+  function exportApprovalExcel() {
+    const b = getBranchObj();
+    const wb = XLSX.utils.book_new();
+    const resAoa = [['RESUME APPROVAL RRAK PER AM & AS'], [b.name], ['NO','CABANG','Nama AM','Nama AS','Total Toko','Sudah OK','Blm Approve AS','Tunggu AM/DBM','Total Blm Approve','Nilai Rp (Blm)']];
+    let g={t:0,o:0,ba:0,ta:0,tb:0,rp:0};
+    appResume.forEach((r,i)=>{ g.t+=r.total; g.o+=r.ok; g.ba+=r.blmAS; g.ta+=r.tungguAM; g.tb+=r.totalBlm; g.rp+=r.rpBlm; resAoa.push([i+1,r.cabang,r.namaAM,r.namaAS,r.total,r.ok,r.blmAS,r.tungguAM,r.totalBlm,r.rpBlm]); });
+    resAoa.push(['','','GRAND TOTAL','',g.t,g.o,g.ba,g.ta,g.tb,g.rp]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resAoa), 'RESUME PER AM AS');
+
+    const mkDet = (rows) => {
+      const aoa = [['REKAP ALL BLM APPROVAL RRAK'], [b.name], ['NO','CABANG','Nama AM','Nama AS','Kode','Toko','Total Qty','Total Rp','APPROVE AS','APPROVE AM','APPROVE DBM']];
+      rows.forEach((r,i)=>aoa.push([i+1,r.cabang,r.namaAM,r.namaAS,r.kode,r.toko,r.qty,r.rp,r.appAS,r.appAM,r.appDBM]));
+      return XLSX.utils.aoa_to_sheet(aoa);
+    };
+    XLSX.utils.book_append_sheet(wb, mkDet(appBlmAmDbm), 'BLM APPROVE AM DAN DBM');
+    XLSX.utils.book_append_sheet(wb, mkDet(appBlmAs), 'BLM APPROVE AS');
+    XLSX.writeFile(wb, `REKAP_APPROVAL_RRAK_${b.code}_${TODAY_ISO}.xlsx`);
+    showToast('✅ Excel Approval (3 Sheet) didownload!');
+  }
+
+  async function genAppPicImg(role, nik, mode) {
+    const { nama, items } = getAppPicItems(role, nik);
+    const z = document.getElementById('capture-zone');
+    z.innerHTML = `<div id="c-node" style="width:560px;background:#fff;padding:20px;border-radius:12px;font-family:Arial,sans-serif;border:2px solid #1d4ed8;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:10px;">
+        <div><div style="font-size:11px;font-weight:700;color:#2563eb;">REMINDER APPROVAL RRAK (${role}) • ${getBranchObj().name}</div><div style="font-size:18px;font-weight:800;">${nama}</div></div>
+        <div style="background:#dc2626;color:#fff;font-weight:700;font-size:13px;padding:4px 12px;border-radius:20px;">${items.length} Toko</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="background:#1e3a8a;color:#fff;"><th style="padding:6px;">No</th><th style="padding:6px;text-align:left;">Kode</th><th style="padding:6px;text-align:left;">Nama Toko</th>${role==='AM'?'<th style="padding:6px;">AS</th>':''}</tr></thead>
+        <tbody>${items.map((r,i)=>`<tr style="background:${i%2?'#fff':'#f8fafc'};border-bottom:1px solid #e2e8f0;"><td style="padding:6px;text-align:center;">${i+1}</td><td style="padding:6px;font-weight:700;color:#1d4ed8;">${r.kode}</td><td style="padding:6px;">${r.toko}</td>${role==='AM'?`<td style="padding:6px;text-align:center;font-weight:700;color:${r.appAS==='OK'?'#059669':'#dc2626'}">${r.appAS}</td>`:''}</tr>`).join('')}</tbody>
+      </table></div>`;
+    await captureAndExport('c-node', `RRAK_${role}_${nama.replace(/\s+/g,'_')}.png`, mode);
+  }
+
+  async function genAppGrupImg(mode) {
+    if (!appBlmAmDbm.length) return;
+    const z = document.getElementById('capture-zone');
+    const byAM = groupBy(appBlmAmDbm, 'nikAM');
+    let rowsHtml='', no=1;
+    Object.keys(byAM).sort((a,b)=>byAM[a][0].namaAM.localeCompare(byAM[b][0].namaAM)).forEach(amNik => {
+      const byAS = groupBy(byAM[amNik], 'nikAS');
+      Object.keys(byAS).sort((a,b)=>byAS[a][0].namaAS.localeCompare(byAS[b][0].namaAS)).forEach(asNik => {
+        const l = byAS[asNik];
+        const bAS = l.filter(r=>r.appAS!=='OK').length;
+        rowsHtml += `<tr style="background:${no%2?'#f8fafc':'#fff'};border-bottom:1px solid #e2e8f0;"><td style="padding:6px;text-align:center;">${no++}</td><td style="padding:6px;font-weight:700;">${l[0].namaAM}</td><td style="padding:6px;">${l[0].namaAS}</td><td style="padding:6px;text-align:center;color:#dc2626;font-weight:700;">${bAS}</td><td style="padding:6px;text-align:center;color:#d97706;font-weight:700;">${l.length-bAS}</td><td style="padding:6px;text-align:center;font-weight:800;">${l.length}</td></tr>`;
+      });
+    });
+    z.innerHTML = `<div id="c-node" style="width:660px;background:#fff;padding:20px;border-radius:12px;font-family:Arial,sans-serif;border:2px solid #1e3a8a;">
+      <div style="font-size:16px;font-weight:800;color:#1e3a8a;margin-bottom:4px;">OUTSTANDING APPROVAL RRAK — ${getBranchObj().name}</div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:10px;">Update: ${formatDateID(TODAY_ISO)} | Blm AS: ${appBlmAs.length} | Total Blm AM/DBM: ${appBlmAmDbm.length}</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#1e3a8a;color:#fff;"><th style="padding:7px;">No</th><th style="padding:7px;text-align:left;">AM</th><th style="padding:7px;text-align:left;">AS</th><th style="padding:7px;">Blm AS</th><th style="padding:7px;">Tunggu AM</th><th style="padding:7px;">Total</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    await captureAndExport('c-node', `REKAP_APPROVAL_${getBranchObj().code}.png`, mode);
+  }
+
+  // =========================================================================
+  // MODULE 2: ABSENSI FISIK PTJ (CLOUD GOOGLE SHEETS PER BULAN + CABANG)
+  // =========================================================================
+  function getAbsDeadline(pOver) {
+    const ym = document.getElementById('absBulanInput').value;
+    const p = pOver || document.getElementById('absPeriodeInput').value;
+    if (!ym) return '';
+    const [y, m] = ym.split('-').map(Number);
+    if (p === 'P1') return `${y}-${String(m).padStart(2,'0')}-15`;
+    const nx = new Date(y, m, 5);
+    return `${nx.getFullYear()}-${String(nx.getMonth()+1).padStart(2,'0')}-05`;
+  }
+
+  function getAbsTgl(s, pOver) { return (pOver || document.getElementById('absPeriodeInput').value) === 'P1' ? s.tglP1 : s.tglP2; }
+  function getAbsCek(s, pOver) { return (pOver || document.getElementById('absPeriodeInput').value) === 'P1' ? (s.cekP1||'LENGKAP') : (s.cekP2||'LENGKAP'); }
+
+  function getAbsStatus(tgl, pOver) {
+    const dl = getAbsDeadline(pOver);
+    if (!tgl) return TODAY_ISO > dl ? { label:'BELUM (OVERDUE)', cls:'bg-red-100 text-red-700' } : { label:'BELUM KUMPUL', cls:'bg-slate-100 text-slate-600' };
+    return tgl <= dl ? { label:'TEPAT WAKTU', cls:'bg-emerald-100 text-emerald-700' } : { label:'TERLAMBAT', cls:'bg-amber-100 text-amber-800' };
+  }
+
+  async function loadAbsensiFromSheets() {
+    const bulan = document.getElementById('absBulanInput').value;
+    const cabang = activeBranch;
+    if (!bulan) return;
+    absPending = [];
+    document.getElementById('absCsvInput').value = '';
+    document.getElementById('btnAbsLock').disabled = true;
+    document.getElementById('absUploadStatus').textContent = '';
+    document.getElementById('absLoading').classList.remove('hidden');
+    document.getElementById('absLockedBox').classList.add('hidden');
+    document.getElementById('absUploadBox').classList.add('hidden');
+
+    try {
+      const res = await fetch(`${getGasUrl()}?action=get_absensi&bulan=${encodeURIComponent(bulan)}&cabang=${encodeURIComponent(cabang)}`);
+      const json = await res.json();
+      if (json.status === 'ok') {
+        absStores = (json.data || []).sort((a,b) => a.namaAM.localeCompare(b.namaAM) || a.namaAS.localeCompare(b.namaAS) || a.kode.localeCompare(b.kode));
+        absLocked = !!json.locked;
+        if (absLocked) {
+          document.getElementById('absLockedInfo').textContent = `${getBranchObj().name} (${bulan})`;
+          document.getElementById('absLockedBox').classList.remove('hidden');
+        } else {
+          document.getElementById('absUploadBox').classList.remove('hidden');
+        }
+      }
+    } catch (e) {
+      absStores = []; absLocked = false;
+      document.getElementById('absUploadBox').classList.remove('hidden');
+      showToast('⚠️ Gagal muat absensi dari Sheets.');
+    } finally {
+      document.getElementById('absLoading').classList.add('hidden');
+      refreshAbsensiUI();
+    }
+  }
+
+  document.getElementById('absCsvInput').addEventListener('change', async (e) => {
+    if (absLocked) return;
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+    absPending = await parseMultiRrakCsv(files);
+    document.getElementById('btnAbsLock').disabled = absPending.length === 0;
+    document.getElementById('absUploadStatus').textContent = `📄 Siap dikunci: ${absPending.length} toko unik untuk ${getBranchObj().name}.`;
+  });
+
+  async function lockAbsensiMaster() {
+    const bulan = document.getElementById('absBulanInput').value;
+    if (!absPending.length) return;
+    if (!confirm(`Kunci ${absPending.length} toko sebagai Master Absensi PTJ ${getBranchObj().name} bulan ${bulan}?`)) return;
+    const btn = document.getElementById('btnAbsLock');
+    btn.disabled = true; btn.textContent = '⏳ Menyimpan...';
+    try {
+      const res = await fetch(getGasUrl(), {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'init_absensi_master', bulan, cabang: activeBranch, rows: absPending })
+      });
+      const json = await res.json();
+      if (json.status === 'ok') { showToast(`✅ ${json.count} toko terkunci di Google Sheets!`); await loadAbsensiFromSheets(); }
+      else { alert(json.message); await loadAbsensiFromSheets(); }
+    } catch (e) { alert('Gagal terhubung ke Sheets.'); btn.disabled = false; }
+    finally { btn.textContent = '🔒 Simpan & Kunci Master'; }
+  }
+
+  async function pushAbsUpdates(updates) {
+    const bulan = document.getElementById('absBulanInput').value;
+    const periode = document.getElementById('absPeriodeInput').value;
+    const badge = document.getElementById('absSyncBadge');
+    badge.textContent = '⏳ Menyimpan...';
+    try {
+      const res = await fetch(getGasUrl(), {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'update_absensi', bulan, cabang: activeBranch, periode, updates })
+      });
+      const json = await res.json();
+      if (json.status === 'ok') { badge.textContent = '☁️ Sinkron'; showToast(`✅ ${json.updated} toko tersimpan!`); }
+      else badge.textContent = '⚠️ Gagal';
+    } catch (e) { badge.textContent = '⚠️ Offline'; showToast('❌ Gagal simpan ke Sheets.'); }
+  }
+
+  function setAbsDate(kode, val) {
+    const s = absStores.find(x => x.kode === kode);
+    if (!s) return;
+    if (document.getElementById('absPeriodeInput').value === 'P1') s.tglP1 = val; else s.tglP2 = val;
+    refreshAbsensiUI();
+    pushAbsUpdates([{ kode, tgl: val }]);
+  }
+
+  function setAbsCek(kode, val) {
+    const s = absStores.find(x => x.kode === kode);
+    if (!s) return;
+    if (document.getElementById('absPeriodeInput').value === 'P1') s.cekP1 = val; else s.cekP2 = val;
+    refreshAbsensiUI();
+    pushAbsUpdates([{ kode, cek: val }]);
+  }
+
+  function terimaSemuaAbsAS(nikAS) {
+    const p = document.getElementById('absPeriodeInput').value;
+    const ups = [];
+    absStores.forEach(s => {
+      if (s.nikAS === nikAS && !getAbsTgl(s)) {
+        if (p === 'P1') s.tglP1 = TODAY_ISO; else s.tglP2 = TODAY_ISO;
+        ups.push({ kode: s.kode, tgl: TODAY_ISO });
+      }
+    });
+    if (!ups.length) return;
+    refreshAbsensiUI();
+    pushAbsUpdates(ups);
+  }
+
+  function refreshAbsensiUI() {
+    const dl = getAbsDeadline();
+    document.getElementById('absDeadlineDisplay').textContent = formatDateID(dl);
+    const total = absStores.length;
+    const sudah = absStores.filter(s => !!getAbsTgl(s)).length;
+    document.getElementById('absStatTotal').textContent = total;
+    document.getElementById('absStatSudah').textContent = sudah;
+    document.getElementById('absStatBelum').textContent = total - sudah;
+    document.getElementById('absStatTelat').textContent = absStores.filter(s => getAbsTgl(s) && getAbsTgl(s) > dl).length;
+    document.getElementById('absStatKurset').textContent = absStores.filter(s => getAbsTgl(s) && getAbsCek(s) === 'KURSET').length;
+    document.getElementById('absStats').classList.toggle('hidden', total === 0);
+    document.getElementById('btnAbsExport').disabled = total === 0;
+
+    renderAbsChecklist(); renderAbsBelum(); renderAbsGrup();
+  }
+
+  function renderAbsChecklist() {
+    const q = (document.getElementById('absSearch').value || '').toUpperCase();
+    const f = document.getElementById('absFilter').value;
+    const filtered = absStores.filter(s => {
+      if (q && !s.namaAS.includes(q) && !s.namaAM.includes(q) && !s.kode.includes(q) && !s.toko.includes(q)) return false;
+      const t = getAbsTgl(s);
+      if (f === 'BELUM') return !t;
+      if (f === 'SUDAH') return !!t;
+      if (f === 'KURSET') return !!t && getAbsCek(s) === 'KURSET';
+      return true;
+    });
+    const grouped = groupBy(filtered, 'nikAS');
+    const niks = Object.keys(grouped).sort((a,b)=>(grouped[a][0].namaAS).localeCompare(grouped[b][0].namaAS));
+    document.getElementById('absBadgeAS').textContent = Object.keys(groupBy(absStores, 'nikAS')).length;
+    const box = document.getElementById('absChecklistBox');
+    if (!absStores.length) { box.innerHTML = '<div class="text-center py-8 text-slate-400 text-sm">Belum ada master toko untuk cabang & bulan ini.</div>'; return; }
+    if (!niks.length) { box.innerHTML = '<div class="text-center py-8 text-slate-400 text-sm">Tidak ada data sesuai filter.</div>'; return; }
+
+    box.innerHTML = niks.map(nik => {
+      const list = grouped[nik];
+      const done = list.filter(s => !!getAbsTgl(s)).length;
+      const enc = encodeURIComponent(nik);
+      return `
+      <div class="border border-slate-200 rounded-xl overflow-hidden bg-white">
+        <div class="bg-slate-100 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b">
+          <div><span class="font-bold text-sm">${list[0].namaAS}</span> <span class="text-xs text-slate-500 ml-1">(AM: ${list[0].namaAM})</span></div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${done===list.length?'bg-emerald-100 text-emerald-700':'bg-indigo-100 text-indigo-800'}">${done} / ${list.length} Kumpul</span>
+            ${done < list.length ? `<button onclick="terimaSemuaAbsAS(decodeURIComponent('${enc}'))" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1 rounded-lg">✅ Terima Semua</button>` : ''}
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left">
+            <thead class="bg-slate-50 text-slate-500 border-b"><tr><th class="p-2 w-20">Kode</th><th class="p-2">Toko</th><th class="p-2 w-44">Tgl Terima</th><th class="p-2 w-32 text-center">Status</th><th class="p-2 w-36">Hasil Cek PTJ</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              ${list.map(s => {
+                const t = getAbsTgl(s), c = getAbsCek(s), st = getAbsStatus(t);
+                return `<tr class="${t?'bg-emerald-50/20':''}">
+                  <td class="p-2 font-mono font-bold text-indigo-700">${s.kode}</td>
+                  <td class="p-2 font-medium">${s.toko}</td>
+                  <td class="p-2 flex items-center gap-1">
+                    <input type="date" value="${t}" onchange="setAbsDate('${s.kode}', this.value)" class="border border-slate-300 rounded px-2 py-1 text-xs bg-white" />
+                    ${!t ? `<button onclick="setAbsDate('${s.kode}','${TODAY_ISO}')" class="bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-1 rounded text-[11px] font-bold">Terima</button>`
+                         : `<button onclick="setAbsDate('${s.kode}','')" class="text-slate-400 hover:text-red-600 px-1" title="Batal">✕</button>`}
+                  </td>
+                  <td class="p-2 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${st.cls}">${st.label}</span></td>
+                  <td class="p-2">
+                    <select onchange="setAbsCek('${s.kode}', this.value)" ${!t?'disabled':''} class="border border-slate-300 rounded px-2 py-1 text-xs bg-white disabled:bg-slate-100 disabled:text-slate-400">
+                      <option value="LENGKAP" ${c==='LENGKAP'?'selected':''}>✅ Lengkap</option>
+                      <option value="KURSET" ${c==='KURSET'?'selected':''}>⚠️ Ada Kurset</option>
+                    </select>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function getAbsPeriodLabel() {
+    const ym = document.getElementById('absBulanInput').value;
+    const p = document.getElementById('absPeriodeInput').value === 'P1' ? 'Periode 1' : 'Periode 2';
+    return `${p} (${ym})`;
+  }
+
+  function buildAbsRemText(namaAS, items) {
+    let txt = `${getGreeting()} Pak/Bu *${namaAS}*,\nMohon bantuannya segera mengumpulkan *Fisik PTJ RRAK ${getAbsPeriodLabel()}* (${getBranchObj().name}) ke Finance.\n`;
+    txt += `📅 *Batas Maksimal:* ${formatDateID(getAbsDeadline())}\n📊 *Belum Kumpul:* ${items.length} Toko\n\n📋 *Daftar Toko:*\n`;
+    items.forEach((s,i)=>{ txt += `${i+1}. \`${s.kode}\` - ${s.toko}\n`; });
+    return txt + `\nMohon pastikan struk lengkap agar tidak terkena Kurset. Terima kasih 🙏`;
+  }
+
+  function renderAbsBelum() {
+    const belum = absStores.filter(s => !getAbsTgl(s));
+    const grouped = groupBy(belum, 'nikAS');
+    const niks = Object.keys(grouped).sort((a,b)=>grouped[b].length - grouped[a].length);
+    document.getElementById('absBadgeBelum').textContent = niks.length;
+    const box = document.getElementById('absListBelum');
+    if (!absStores.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Belum ada data.</div>'; return; }
+    if (!niks.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-emerald-600 font-bold text-sm">Semua fisik PTJ sudah terkumpul! 🎉</div>'; return; }
+
+    box.innerHTML = niks.map(nik => {
+      const items = grouped[nik];
+      const nama = items[0].namaAS;
+      const wa = formatWA(contactByNik[nik]?.wa);
+      const enc = encodeURIComponent(nik);
+      return `<div class="border border-slate-200 bg-white rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <div><h4 class="font-bold text-sm">${nama}</h4><p class="text-[11px] text-slate-500">NIK: ${nik} • WA: ${wa?'+'+wa:'<span class="text-red-500 font-bold">Kosong</span>'}</p></div>
+            <span class="bg-red-100 text-red-700 text-xs font-extrabold px-2.5 py-1 rounded-full">${items.length} Toko</span>
+          </div>
+          <div class="mt-2.5 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2 text-xs space-y-1 border">
+            ${items.map((s,i)=>`<div class="truncate">${i+1}. <b class="font-mono text-indigo-700">${s.kode}</b> ${s.toko}</div>`).join('')}
+          </div>
+        </div>
+        <div class="flex gap-1.5 pt-2 border-t">
+          <button onclick="sendAbsWA(decodeURIComponent('${enc}'))" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">💬 Kirim WA</button>
+          <button onclick="copyAbsWA(decodeURIComponent('${enc}'))" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-lg">📋 Teks</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function sendAbsWA(nik) {
+    const items = absStores.filter(s => s.nikAS === nik && !getAbsTgl(s));
+    const nama = items[0]?.namaAS || nik;
+    const wa = formatWA(contactByNik[nik]?.wa);
+    if (!wa) { alert(`Nomor WA ${nama} (NIK: ${nik}) belum diisi!`); switchModule('modSettings'); return; }
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(buildAbsRemText(nama, items))}`, '_blank');
+  }
+  function copyAbsWA(nik) {
+    const items = absStores.filter(s => s.nikAS === nik && !getAbsTgl(s));
+    navigator.clipboard.writeText(buildAbsRemText(items[0]?.namaAS||nik, items)).then(() => showToast('✅ Teks reminder di-copy!'));
+  }
+
+  function renderAbsGrup() {
+    if (!absStores.length) { document.getElementById('absGrupPreview').value = ''; return; }
+    const sudah = absStores.filter(s => !!getAbsTgl(s)).length;
+    const pct = Math.round((sudah / absStores.length) * 100);
+    let txt = `📋 *UPDATE ABSENSI FISIK PTJ RRAK — ${getBranchObj().name}*\n🗓️ ${getAbsPeriodLabel()} | Maks: *${formatDateID(getAbsDeadline())}*\n━━━━━━━━━━━━━━━━━━\n✅ Sudah Kumpul: *${sudah}/${absStores.length} (${pct}%)*\n⏳ Belum Kumpul: *${absStores.length-sudah} Toko*\n━━━━━━━━━━━━━━━━━━\n\n`;
+    const byAM = groupBy(absStores, 'nikAM');
+    Object.keys(byAM).sort((a,b)=>byAM[a][0].namaAM.localeCompare(byAM[b][0].namaAM)).forEach((amNik,i) => {
+      const l = byAM[amNik];
+      const b = l.filter(s=>!getAbsTgl(s)).length;
+      txt += `*${i+1}. AM: ${l[0].namaAM}* (Blm: ${b}/${l.length})\n`;
+      const byAS = groupBy(l, 'nikAS');
+      Object.keys(byAS).sort((a,b)=>byAS[a][0].namaAS.localeCompare(byAS[b][0].namaAS)).forEach(asNik => {
+        const sl = byAS[asNik];
+        const sb = sl.filter(s=>!getAbsTgl(s)).length;
+        txt += `   ${sb===0?'✅':'⏳'} ${sl[0].namaAS}: ${sl.length-sb}/${sl.length} (Blm: *${sb}*)\n`;
+      });
+      txt += `\n`;
+    });
+    document.getElementById('absGrupPreview').value = txt + `Mohon bantuan Bapak/Ibu AS segera mengumpulkan fisik PTJ. Terima kasih 🙏`;
+  }
+
+  async function genAbsGrupImg(mode) {
+    if (!absStores.length) return;
+    const byAM = groupBy(absStores, 'nikAM');
+    let rowsHtml='', no=1;
+    Object.keys(byAM).sort((a,b)=>byAM[a][0].namaAM.localeCompare(byAM[b][0].namaAM)).forEach(amNik => {
+      const byAS = groupBy(byAM[amNik], 'nikAS');
+      Object.keys(byAS).sort((a,b)=>byAS[a][0].namaAS.localeCompare(byAS[b][0].namaAS)).forEach(asNik => {
+        const l = byAS[asNik];
+        const s = l.filter(x=>!!getAbsTgl(x)).length;
+        const b = l.length - s;
+        rowsHtml += `<tr style="background:${no%2?'#f8fafc':'#fff'};border-bottom:1px solid #e2e8f0;"><td style="padding:6px;text-align:center;">${no++}</td><td style="padding:6px;font-weight:700;">${l[0].namaAM}</td><td style="padding:6px;">${l[0].namaAS}</td><td style="padding:6px;text-align:center;">${l.length}</td><td style="padding:6px;text-align:center;color:#059669;font-weight:700;">${s}</td><td style="padding:6px;text-align:center;color:${b?'#dc2626':'#94a3b8'};font-weight:800;">${b}</td></tr>`;
+      });
+    });
+    document.getElementById('capture-zone').innerHTML = `<div id="c-node" style="width:660px;background:#fff;padding:20px;border-radius:12px;font-family:Arial,sans-serif;border:2px solid #3730a3;">
+      <div style="font-size:16px;font-weight:800;color:#3730a3;">ABSENSI FISIK PTJ — ${getBranchObj().name} (${getAbsPeriodLabel()})</div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:10px;">Batas Maksimal Kumpul: <b>${formatDateID(getAbsDeadline())}</b></div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#3730a3;color:#fff;"><th style="padding:7px;">No</th><th style="padding:7px;text-align:left;">AM</th><th style="padding:7px;text-align:left;">AS</th><th style="padding:7px;">Total</th><th style="padding:7px;">Sudah</th><th style="padding:7px;">Belum</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    await captureAndExport('c-node', `ABSENSI_PTJ_${getBranchObj().code}.png`, mode);
+  }
+
+  function exportAbsensiExcel() {
+    const bulan = document.getElementById('absBulanInput').value;
+    const dl1 = getAbsDeadline('P1'), dl2 = getAbsDeadline('P2');
+    const wb = XLSX.utils.book_new();
+    const rMap = {};
+    absStores.forEach(s => {
+      const k = `${s.nikAM}|${s.nikAS}`;
+      if (!rMap[k]) rMap[k] = { cab:s.cabang, am:s.namaAM, as:s.namaAS, tot:0, p1s:0, p1b:0, p1t:0, p1k:0, p2s:0, p2b:0, p2t:0, p2k:0 };
+      const r = rMap[k]; r.tot++;
+      if (s.tglP1) { r.p1s++; if (s.tglP1>dl1) r.p1t++; if (s.cekP1==='KURSET') r.p1k++; } else r.p1b++;
+      if (s.tglP2) { r.p2s++; if (s.tglP2>dl2) r.p2t++; if (s.cekP2==='KURSET') r.p2k++; } else r.p2b++;
+    });
+    const rAoa = [[`REPORT RESUME ABSENSI PTJ — ${getBranchObj().name} (${bulan})`], [`Deadline P1: ${formatDateID(dl1)} | Deadline P2: ${formatDateID(dl2)}`],
+      ['NO','CAB','Nama AM','Nama AS','Total','P1 Sudah','P1 Belum','P1 Telat','P1 Kurset','P2 Sudah','P2 Belum','P2 Telat','P2 Kurset']];
+    const gt = {tot:0,p1s:0,p1b:0,p1t:0,p1k:0,p2s:0,p2b:0,p2t:0,p2k:0};
+    Object.values(rMap).sort((a,b)=>a.am.localeCompare(b.am)||a.as.localeCompare(b.as)).forEach((r,i)=>{
+      Object.keys(gt).forEach(k=>gt[k]+=r[k]);
+      rAoa.push([i+1,r.cab,r.am,r.as,r.tot,r.p1s,r.p1b,r.p1t,r.p1k,r.p2s,r.p2b,r.p2t,r.p2k]);
+    });
+    rAoa.push(['','','GRAND TOTAL','',gt.tot,gt.p1s,gt.p1b,gt.p1t,gt.p1k,gt.p2s,gt.p2b,gt.p2t,gt.p2k]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rAoa), 'RESUME PER AM AS');
+
+    const dAoa = [[`DETAIL ABSENSI PTJ — ${getBranchObj().name} (${bulan})`],
+      ['NO','CAB','Nama AM','Nama AS','Kode','Toko','Tgl P1','Status P1','Cek P1','Tgl P2','Status P2','Cek P2']];
+    absStores.forEach((s,i)=>{
+      dAoa.push([i+1,s.cabang,s.namaAM,s.namaAS,s.kode,s.toko,s.tglP1||'-',getAbsStatus(s.tglP1,'P1').label,s.tglP1?(s.cekP1||'LENGKAP'):'-',s.tglP2||'-',getAbsStatus(s.tglP2,'P2').label,s.tglP2?(s.cekP2||'LENGKAP'):'-']);
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dAoa), 'DETAIL ABSENSI PTJ');
+    XLSX.writeFile(wb, `REPORT_ABSENSI_PTJ_${getBranchObj().code}_${bulan}.xlsx`);
+    showToast('✅ Report Excel Absensi (2 Sheet) didownload!');
+  }
+
+  // =========================================================================
+  // MODULE 3: PENAGIHAN KURSET
+  // =========================================================================
+  document.getElementById('kurExcelInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    let hIdx = -1;
+    for (let i = 0; i < Math.min(10, aoa.length); i++) {
+      const r = aoa[i].map(x => String(x).trim().toUpperCase());
+      if (r.includes('AM') && r.includes('AS') && r.includes('KODE')) {
+        hIdx = i; if (i > 0 && aoa[0][0]) kurDocTitle = String(aoa[0][0]).trim(); break;
+      }
+    }
+    if (hIdx === -1) { alert('Header kolom (AM, AS, KODE, NAMA TOKO, DESC, JLH, PMBYRN) tidak ditemukan.'); return; }
+    const h = aoa[hIdx].map(x => String(x).trim().toUpperCase());
+    const iAM=h.indexOf('AM'), iAS=h.indexOf('AS'), iAk=h.indexOf('AKUN'), iKd=h.indexOf('KODE'), iTk=h.indexOf('NAMA TOKO'), iDs=h.indexOf('DESC'), iJl=h.indexOf('JLH'), iPm=h.findIndex(x=>x.includes('PMBYRN'));
+
+    kurRaw = [];
+    const stSet = new Set();
+    for (let i = hIdx + 1; i < aoa.length; i++) {
+      const r = aoa[i];
+      const kode = String(r[iKd]||'').trim().toUpperCase();
+      if (!kode) continue;
+      const am = String(r[iAM]||'').trim().toUpperCase();
+      const as = String(r[iAS]||'').trim().toUpperCase();
+      const pmbyrn = iPm > -1 ? String(r[iPm]||'').trim().toUpperCase() : '-';
+      if (pmbyrn) stSet.add(pmbyrn);
+      kurRaw.push({ am, as, akun: iAk>-1?String(r[iAk]||''):'', kode, toko: String(r[iTk]||'').trim().toUpperCase(), desc: String(r[iDs]||'').trim(), jlh: Number(String(r[iJl]||'0').replace(/[^0-9.-]/g,''))||0, pmbyrn });
+      ensureContact('', '', 'AS', as);
+      ensureContact('', '', 'AM', am);
+    }
+    const sel = document.getElementById('kurFilterPmbyrn');
+    sel.innerHTML = `<option value="ALL">Status PMBYRN: Semua (${kurRaw.length})</option>` + Array.from(stSet).sort().map(s=>`<option value="${s}">${s}</option>`).join('');
+    document.getElementById('kurFileStatus').textContent = `✅ Berhasil membaca "${file.name}" (${kurRaw.length} item).`;
+    applyKursetFilter();
+  });
+
+  function applyKursetFilter() {
+    const val = document.getElementById('kurFilterPmbyrn').value;
+    kurFiltered = val === 'ALL' ? [...kurRaw] : kurRaw.filter(r => r.pmbyrn === val);
+    const totalRp = kurFiltered.reduce((s,r)=>s+r.jlh, 0);
+    document.getElementById('kurStatItem').textContent = kurFiltered.length;
+    document.getElementById('kurStatToko').textContent = new Set(kurFiltered.map(r=>r.kode)).size;
+    document.getElementById('kurStatRp').textContent = formatRp(totalRp);
+    document.getElementById('kurStats').classList.toggle('hidden', kurFiltered.length===0);
+    document.getElementById('btnKurExport').disabled = kurFiltered.length===0;
+    renderKurAS(); renderKurAM(); renderKurGrup();
+  }
+
+  function resetKurset() {
+    kurRaw=[]; kurFiltered=[];
+    document.getElementById('kurExcelInput').value='';
+    document.getElementById('kurFileStatus').textContent='Data direset.';
+    document.getElementById('kurStats').classList.add('hidden');
+    document.getElementById('btnKurExport').disabled=true;
+    document.getElementById('kurListAS').innerHTML='<div class="col-span-full text-center py-8 text-slate-400 text-sm">Belum ada data.</div>';
+    document.getElementById('kurListAM').innerHTML='<div class="col-span-full text-center py-8 text-slate-400 text-sm">Belum ada data.</div>';
+    document.getElementById('kurGrupPreview').value='';
+  }
+
+  function buildKurWAText(ini, items) {
+    const nama = contactByIni[ini]?.nama || ini;
+    const totalRp = items.reduce((s,r)=>s+r.jlh, 0);
+    const byToko = groupBy(items, 'kode');
+    const tKeys = Object.keys(byToko).sort();
+    let txt = `${getGreeting()} Pak/Bu *${nama}* (${ini}),\nBerikut rincian *${kurDocTitle}* (${getBranchObj().name}) yg perlu segera diselesaikan:\n\n`;
+    txt += `📊 *Total:* ${tKeys.length} Toko (${items.length} Item)\n💰 *Total Nominal:* *${formatRp(totalRp)}*\n━━━━━━━━━━━━━━━━━━\n`;
+    tKeys.forEach((kd, idx) => {
+      const tl = byToko[kd];
+      txt += `\n*${idx+1}. \`${kd}\` - ${tl[0].toko}* (${formatRp(tl.reduce((s,r)=>s+r.jlh,0))})\n`;
+      tl.forEach(r => { txt += `   • ${r.desc.replace(/^KURSET RRAK\s*/i,'').trim()} — *${formatRp(r.jlh)}* _[${r.pmbyrn}]_\n`; });
+    });
+    return txt + `\nMohon segera dilengkapi berkas/pembayarannya. Terima kasih 🙏`;
+  }
+
+  function renderKurAS() {
+    const grouped = groupBy(kurFiltered, 'as');
+    document.getElementById('kurBadgeAS').textContent = Object.keys(grouped).length;
+    const q = (document.getElementById('kurSearchAS').value||'').toUpperCase();
+    const sortM = document.getElementById('kurSortAS').value;
+    const hideSent = document.getElementById('kurHideSentAS').checked;
+    let keys = Object.keys(grouped).filter(k => (!q || k.includes(q) || (grouped[k][0].am||'').includes(q)) && (!hideSent || !sentMap['KUR_AS_'+k]));
+    keys.sort((a,b) => sortM==='RP' ? grouped[b].reduce((s,r)=>s+r.jlh,0) - grouped[a].reduce((s,r)=>s+r.jlh,0) : a.localeCompare(b));
+    const box = document.getElementById('kurListAS');
+    if (!keys.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada data Kurset.</div>'; return; }
+
+    box.innerHTML = keys.map(ini => {
+      const items = grouped[ini];
+      const rp = items.reduce((s,r)=>s+r.jlh, 0);
+      const c = contactByIni[ini] || {};
+      const wa = formatWA(c.wa);
+      const sent = !!sentMap['KUR_AS_' + ini];
+      return `<div class="border ${sent?'border-emerald-300 bg-emerald-50/40':'border-slate-200 bg-white'} rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <div><h4 class="font-bold text-sm">${ini} ${c.nama?'— '+c.nama:''}</h4><p class="text-[11px] text-slate-500">AM: <b>${items[0].am}</b> • WA: ${wa?'+'+wa:'<span class="text-rose-600 font-bold">Kosong</span>'}</p></div>
+            <div class="text-right"><span class="bg-rose-100 text-rose-800 text-xs font-extrabold px-2.5 py-1 rounded-full">${formatRp(rp)}</span><div class="text-[10px] text-slate-500 mt-0.5">${new Set(items.map(r=>r.kode)).size} Toko • ${items.length} Item</div></div>
+          </div>
+          <div class="mt-2.5 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2 text-xs space-y-1 border">
+            ${items.map(r=>`<div class="flex justify-between gap-2"><span class="truncate"><b class="font-mono text-rose-700">${r.kode}</b> ${r.toko}</span><span class="font-semibold whitespace-nowrap">${formatRp(r.jlh)}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t">
+          <button onclick="sendKurWA('AS','${ini}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">💬 Kirim WA</button>
+          <button onclick="copyKurWA('AS','${ini}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg">📋</button>
+          <button onclick="genKurPicImg('AS','${ini}','copy')" class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-bold px-2.5 py-2 rounded-lg">📸 Foto</button>
+          <button onclick="genKurPicImg('AS','${ini}','download')" class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold px-2.5 py-2 rounded-lg">⬇️ PNG</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderKurAM() {
+    const grouped = groupBy(kurFiltered, 'am');
+    const keys = Object.keys(grouped).sort((a,b)=>grouped[b].reduce((s,r)=>s+r.jlh,0)-grouped[a].reduce((s,r)=>s+r.jlh,0));
+    document.getElementById('kurBadgeAM').textContent = keys.length;
+    const box = document.getElementById('kurListAM');
+    if (!keys.length) { box.innerHTML = '<div class="col-span-full text-center py-8 text-slate-400 text-sm">Tidak ada data.</div>'; return; }
+    box.innerHTML = keys.map(ini => {
+      const items = grouped[ini];
+      const rp = items.reduce((s,r)=>s+r.jlh,0);
+      const byAS = groupBy(items, 'as');
+      const c = contactByIni[ini] || {};
+      const wa = formatWA(c.wa);
+      return `<div class="border border-slate-200 bg-white rounded-xl p-4 shadow-sm flex flex-col justify-between gap-3">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <div><h4 class="font-bold text-sm">AM: ${ini} ${c.nama?'— '+c.nama:''}</h4><p class="text-[11px] text-slate-500">WA: ${wa?'+'+wa:'<span class="text-rose-600 font-bold">Kosong</span>'}</p></div>
+            <span class="bg-amber-100 text-amber-800 text-xs font-extrabold px-2.5 py-1 rounded-full">${formatRp(rp)}</span>
+          </div>
+          <div class="mt-2.5 max-h-36 overflow-y-auto bg-slate-50 rounded-lg p-2 text-xs space-y-1 border">
+            ${Object.keys(byAS).sort().map(a=>`<div class="flex justify-between"><span>AS <b>${a}</b> (${byAS[a].length} item)</span><span class="font-semibold">${formatRp(byAS[a].reduce((s,r)=>s+r.jlh,0))}</span></div>`).join('')}
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t">
+          <button onclick="sendKurWA('AM','${ini}')" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">💬 Kirim WA</button>
+          <button onclick="copyKurWA('AM','${ini}')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-2.5 py-2 rounded-lg">📋</button>
+          <button onclick="genKurPicImg('AM','${ini}','copy')" class="bg-purple-100 hover:bg-purple-200 text-purple-800 text-xs font-bold px-2.5 py-2 rounded-lg">📸 Foto</button>
+          <button onclick="genKurPicImg('AM','${ini}','download')" class="bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold px-2.5 py-2 rounded-lg">⬇️ PNG</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function sendKurWA(role, ini) {
+    const wa = formatWA(contactByIni[ini]?.wa);
+    if (!wa) {
+      alert(`Nomor WA inisial ${ini} belum terdaftar! Silakan lengkapi kolom Inisial & No WA di menu "Kontak & Pengaturan".`);
+      switchModule('modSettings');
+      document.getElementById('searchKontak').value = ini;
+      renderContactsTable();
+      return;
+    }
+    const items = kurFiltered.filter(r => (role==='AS'?r.as:r.am) === ini);
+    markSent(`KUR_${role}_${ini}`);
+    role==='AS' ? renderKurAS() : renderKurAM();
+    window.open(`https://wa.me/${wa}?text=${encodeURIComponent(buildKurWAText(ini, items))}`, '_blank');
+  }
+  function copyKurWA(role, ini) {
+    const items = kurFiltered.filter(r => (role==='AS'?r.as:r.am) === ini);
+    navigator.clipboard.writeText(buildKurWAText(ini, items)).then(() => showToast(`✅ Teks tagihan ${ini} di-copy!`));
+  }
+
+  function renderKurGrup() {
+    if (!kurFiltered.length) { document.getElementById('kurGrupPreview').value=''; return; }
+    const byAM = groupBy(kurFiltered, 'am');
+    const totRp = kurFiltered.reduce((s,r)=>s+r.jlh, 0);
+    let txt = `📢 *UPDATE PENAGIHAN ${kurDocTitle} — ${getBranchObj().name}*\n━━━━━━━━━━━━━━━━━━\n🏪 Total: *${new Set(kurFiltered.map(r=>r.kode)).size} Toko* (${kurFiltered.length} Item)\n💰 Nominal: *${formatRp(totRp)}*\n━━━━━━━━━━━━━━━━━━\n\n`;
+    Object.keys(byAM).sort().forEach((am,i) => {
+      const amL = byAM[am];
+      txt += `*${i+1}. AM ${am}* — *${formatRp(amL.reduce((s,r)=>s+r.jlh,0))}*\n`;
+      const byAS = groupBy(amL, 'as');
+      Object.keys(byAS).sort().forEach(as => {
+        const asL = byAS[as];
+        txt += `   • AS ${as}: ${new Set(asL.map(r=>r.kode)).size} toko (${asL.length} item) — *${formatRp(asL.reduce((s,r)=>s+r.jlh,0))}*\n`;
+      });
+      txt += `\n`;
+    });
+    document.getElementById('kurGrupPreview').value = txt + `Mohon bantuan Bapak/Ibu AM & AS segera menyelesaikan kelengkapan struk/kurset. Terima kasih 🙏`;
+  }
+
+  async function genKurPicImg(role, ini, mode) {
+    const items = kurFiltered.filter(r => (role==='AS'?r.as:r.am) === ini);
+    const rp = items.reduce((s,r)=>s+r.jlh, 0);
+    const nama = contactByIni[ini]?.nama || ini;
+    document.getElementById('capture-zone').innerHTML = `<div id="c-node" style="width:660px;background:#fff;padding:20px;border-radius:12px;font-family:Arial,sans-serif;border:2px solid #be123c;">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:10px;">
+        <div><div style="font-size:11px;font-weight:700;color:#be123c;">TAGIHAN ${kurDocTitle} (${role}) • ${getBranchObj().name}</div><div style="font-size:18px;font-weight:800;">${ini} ${nama!==ini?'— '+nama:''}</div></div>
+        <div style="background:#be123c;color:#fff;font-weight:700;font-size:13px;padding:4px 12px;border-radius:20px;">${formatRp(rp)}</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;"><thead><tr style="background:#881337;color:#fff;"><th style="padding:6px;">No</th><th style="padding:6px;text-align:left;">Toko</th><th style="padding:6px;text-align:left;">Keterangan</th><th style="padding:6px;text-align:right;">Nominal</th></tr></thead>
+      <tbody>${items.map((r,i)=>`<tr style="background:${i%2?'#fff':'#f8fafc'};border-bottom:1px solid #e2e8f0;"><td style="padding:5px;text-align:center;">${i+1}</td><td style="padding:5px;font-weight:700;white-space:nowrap;">${r.kode}<br/><span style="font-weight:400;font-size:10px;">${r.toko}</span></td><td style="padding:5px;">${r.desc.replace(/^KURSET RRAK\s*/i,'')} <b style="color:#be123c;">[${r.pmbyrn}]</b></td><td style="padding:5px;text-align:right;font-weight:700;white-space:nowrap;">${formatRp(r.jlh)}</td></tr>`).join('')}</tbody></table></div>`;
+    await captureAndExport('c-node', `KURSET_${role}_${ini}.png`, mode);
+  }
+
+  async function genKurGrupImg(mode) {
+    if (!kurFiltered.length) return;
+    const byAM = groupBy(kurFiltered, 'am');
+    let rowsHtml='', no=1;
+    Object.keys(byAM).sort().forEach(am => {
+      const byAS = groupBy(byAM[am], 'as');
+      Object.keys(byAS).sort().forEach(as => {
+        const l = byAS[as];
+        rowsHtml += `<tr style="background:${no%2?'#f8fafc':'#fff'};border-bottom:1px solid #e2e8f0;"><td style="padding:6px;text-align:center;">${no++}</td><td style="padding:6px;font-weight:700;">${am}</td><td style="padding:6px;font-weight:700;">${as}</td><td style="padding:6px;text-align:center;">${new Set(l.map(r=>r.kode)).size}</td><td style="padding:6px;text-align:center;">${l.length}</td><td style="padding:6px;text-align:right;font-weight:700;color:#be123c;">${formatRp(l.reduce((s,r)=>s+r.jlh,0))}</td></tr>`;
+      });
+    });
+    document.getElementById('capture-zone').innerHTML = `<div id="c-node" style="width:640px;background:#fff;padding:20px;border-radius:12px;font-family:Arial,sans-serif;border:2px solid #881337;">
+      <div style="font-size:16px;font-weight:800;color:#881337;margin-bottom:4px;">REKAP ${kurDocTitle} — ${getBranchObj().name}</div>
+      <div style="font-size:12px;font-weight:700;color:#be123c;margin-bottom:10px;">Total: ${formatRp(kurFiltered.reduce((s,r)=>s+r.jlh,0))} (${kurFiltered.length} Item)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#881337;color:#fff;"><th style="padding:7px;">No</th><th style="padding:7px;text-align:left;">AM</th><th style="padding:7px;text-align:left;">AS</th><th style="padding:7px;">Toko</th><th style="padding:7px;">Item</th><th style="padding:7px;text-align:right;">Nominal</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+    await captureAndExport('c-node', `REKAP_KURSET_${getBranchObj().code}.png`, mode);
+  }
+
+  function exportKursetExcel() {
+    const wb = XLSX.utils.book_new();
+    const byAM = groupBy(kurFiltered, 'am');
+    const rAoa = [[`RESUME ${kurDocTitle} — ${getBranchObj().name}`], ['NO','AM','AS','Toko','Item','Total Nominal (Rp)']];
+    let no=1, tTk=0, tIt=0, tRp=0;
+    Object.keys(byAM).sort().forEach(am => {
+      const byAS = groupBy(byAM[am], 'as');
+      Object.keys(byAS).sort().forEach(as => {
+        const l = byAS[as];
+        const tk = new Set(l.map(r=>r.kode)).size, rp = l.reduce((s,r)=>s+r.jlh,0);
+        tTk+=tk; tIt+=l.length; tRp+=rp;
+        rAoa.push([no++, am, as, tk, l.length, rp]);
+      });
+    });
+    rAoa.push(['','GRAND TOTAL','',tTk,tIt,tRp]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rAoa), 'RESUME AM AS');
+    const dAoa = [['AM','AS','AKUN','KODE','NAMA TOKO','DESC','JLH','PMBYRN']];
+    kurFiltered.forEach(r => dAoa.push([r.am,r.as,r.akun,r.kode,r.toko,r.desc,r.jlh,r.pmbyrn]));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dAoa), 'DETAIL KURSET');
+    XLSX.writeFile(wb, `RESUME_KURSET_${getBranchObj().code}_${TODAY_ISO}.xlsx`);
+    showToast('✅ Excel Resume Kurset didownload!');
+  }
+
+  // =========================================================================
+  // SHARED IMAGE EXPORT (COPY / WEB SHARE / DOWNLOAD)
+  // =========================================================================
+  async function captureAndExport(nodeId, filename, mode) {
+    showToast('⏳ Membuat gambar PNG...');
+    const canvas = await html2canvas(document.getElementById(nodeId), { scale: 2, backgroundColor: '#ffffff' });
+    canvas.toBlob(async (blob) => {
+      if (mode === 'copy' && navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          showToast('✅ Foto di-copy! Tinggal Paste (Ctrl+V) di WhatsApp.');
+          return;
+        } catch (e) {}
+      }
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: filename }); return; } catch (e) {}
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+      showToast('✅ Foto PNG didownload!');
+    }, 'image/png');
   }
 </script>
 </body>
